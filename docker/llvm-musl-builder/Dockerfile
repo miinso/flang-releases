@@ -21,7 +21,7 @@ RUN apk add --no-cache \
     linux-headers
 
 # alpine default is 1.9, we need post 1.9
-# ARG NINJA_VERSION=1.13.1
+# ARG NINJA_VERSION=1.13.2
 # RUN cd /tmp && \
 #     wget -q https://github.com/ninja-build/ninja/archive/refs/tags/v${NINJA_VERSION}.tar.gz && \
 #     tar xzf v${NINJA_VERSION}.tar.gz && \
@@ -34,7 +34,7 @@ RUN apk add --no-cache \
 #     ninja --version
 
 # sccache
-ARG SCCACHE_VERSION=v0.12.0
+ARG SCCACHE_VERSION=v0.20.1
 RUN ARCH=$(uname -m) && \
     if [ "$ARCH" = "x86_64" ]; then SCCACHE_ARCH="x86_64"; \
     elif [ "$ARCH" = "aarch64" ]; then SCCACHE_ARCH="aarch64"; \

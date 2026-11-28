@@ -61,7 +61,7 @@ jobs:
       patches_dir: ${{ steps.resolve.outputs.patches_dir }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve release inputs
         id: resolve
@@ -295,10 +295,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: flang+llvm-${{ needs.resolve.outputs.version }}-x86_64-pc-windows-msvc
           path: artifacts
@@ -306,7 +306,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download Linux x86_64 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: flang+llvm-${{ needs.resolve.outputs.version }}-x86_64-unknown-linux-gnu
           path: artifacts
@@ -314,7 +314,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download Linux arm64 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: flang+llvm-${{ needs.resolve.outputs.version }}-aarch64-unknown-linux-gnu
           path: artifacts
@@ -322,7 +322,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download macOS x86_64 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: flang+llvm-${{ needs.resolve.outputs.version }}-x86_64-apple-darwin
           path: artifacts
@@ -330,7 +330,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download macOS arm64 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: flang+llvm-${{ needs.resolve.outputs.version }}-arm64-apple-darwin
           path: artifacts
@@ -353,7 +353,7 @@ jobs:
             --sha256-path artifacts/SHA256SUMS.txt
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.resolve.outputs.tag_name }}
           name: flang+llvm-${{ needs.resolve.outputs.version }}
