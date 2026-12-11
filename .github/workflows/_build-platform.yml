@@ -73,6 +73,14 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      SCCACHE_AWS_ACCESS_KEY_ID:
+        required: false
+      SCCACHE_AWS_SECRET_ACCESS_KEY:
+        required: false
+      # a secret only so the account id in it stays masked in the logs
+      SCCACHE_ENDPOINT:
+        required: false
 
 jobs:
   build:
@@ -83,7 +91,6 @@ jobs:
       contents: read
       actions: read
     env:
-      SCCACHE_GHA_ENABLED: "true"
       TARGET_TRIPLE: ${{ inputs.target_triple }}
       CMAKE_PRESET: ${{ inputs.cmake_preset }}
 
@@ -248,6 +255,32 @@ jobs:
         with:
           version: ${{ env.SCCACHE_VERSION }}
 
+      - name: Pick sccache storage
+        shell: bash
+        env:
+          BUCKET: ${{ vars.SCCACHE_BUCKET }}
+          ENDPOINT: ${{ secrets.SCCACHE_ENDPOINT }}
+          KEY_ID: ${{ secrets.SCCACHE_AWS_ACCESS_KEY_ID }}
+          SECRET_KEY: ${{ secrets.SCCACHE_AWS_SECRET_ACCESS_KEY }}
+        run: |
+          # no bucket or no credentials (a fork pr gets no secrets): sccache keeps
+          # to the runner's disk, so the build runs uncached and still passes
+          if [ -z "$BUCKET" ] || [ -z "$ENDPOINT" ] || [ -z "$KEY_ID" ] || [ -z "$SECRET_KEY" ]; then
+            echo "sccache storage: local disk only"
+            exit 0
+          fi
+          # one prefix per llvm major, so a finished line can be dropped as a whole
+          {
+            echo "SCCACHE_BUCKET=$BUCKET"
+            echo "SCCACHE_ENDPOINT=$ENDPOINT"
+            echo "SCCACHE_REGION=auto"
+            echo "SCCACHE_S3_KEY_PREFIX=llvm-${LLVM_MAJOR}"
+            echo "SCCACHE_S3_USE_SSL=true"
+            echo "AWS_ACCESS_KEY_ID=$KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$SECRET_KEY"
+          } >> "$GITHUB_ENV"
+          echo "sccache storage: bucket, prefix llvm-${LLVM_MAJOR}"
+
       - name: Restore LLVM source cache
         id: cache-llvm
         uses: actions/cache/restore@v4
@@ -364,10 +397,9 @@ jobs:
             -v "${PWD}:/work" \
             -v "${HOME}/.cache/sccache:/cache/sccache" \
             -e SCCACHE_DIR=/cache/sccache \
-            -e ACTIONS_CACHE_SERVICE_V2="${ACTIONS_CACHE_SERVICE_V2}" \
-            -e ACTIONS_RESULTS_URL="${ACTIONS_RESULTS_URL}" \
-            -e ACTIONS_RUNTIME_TOKEN="${ACTIONS_RUNTIME_TOKEN}" \
-            -e SCCACHE_GHA_ENABLED="true" \
+            -e SCCACHE_BUCKET -e SCCACHE_ENDPOINT -e SCCACHE_REGION \
+            -e SCCACHE_S3_KEY_PREFIX -e SCCACHE_S3_USE_SSL \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
             -e CMAKE_PRESET="${CMAKE_PRESET}" \
             -e LLVM_MAJOR="${LLVM_MAJOR}" \
             -e NINJA_VERSION="${NINJA_VERSION}" \
