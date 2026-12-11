@@ -2,8 +2,9 @@
 name: CI Full (all platforms)
 
 on:
-  schedule:
-    - cron: '0 1 * * 2,5'
+  # schedule off until the cache writes are fixed (actions cache rate limit)
+  # schedule:
+  #   - cron: '0 1 * * 2,5'
   workflow_dispatch:
 
 permissions:

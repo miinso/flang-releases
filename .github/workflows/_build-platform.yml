@@ -89,7 +89,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Load version configuration
         shell: bash
@@ -244,13 +244,13 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@v0.0.11
         with:
           version: ${{ env.SCCACHE_VERSION }}
 
       - name: Restore LLVM source cache
         id: cache-llvm
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: llvm-project
           key: llvm-source-${{ env.LLVM_FORK_REPO }}-${{ env.LLVM_FORK_REF }}-patches-${{ env.PATCHES_SIGNATURE }}
@@ -331,7 +331,7 @@ jobs:
 
       - name: Save LLVM source cache
         if: steps.cache-llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: llvm-project
           key: llvm-source-${{ env.LLVM_FORK_REPO }}-${{ env.LLVM_FORK_REF }}-patches-${{ env.PATCHES_SIGNATURE }}
@@ -339,7 +339,7 @@ jobs:
 
       - name: Set up Docker Buildx
         if: ${{ inputs.use_docker }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build Docker image
         if: ${{ inputs.use_docker }}
@@ -609,7 +609,7 @@ jobs:
 
       - name: Upload package artifact
         if: ${{ inputs.upload_artifact }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: flang+llvm-${{ env.EFFECTIVE_VERSION }}-${{ inputs.target_triple }}
           path: ${{ env.PACKAGE_FILE }}
@@ -638,7 +638,7 @@ jobs:
             --output "${METRICS_FILE}"
 
       - name: Upload metrics artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-metrics-${{ inputs.platform_id }}
           path: |
