@@ -14,6 +14,7 @@ permissions:
 jobs:
   build-windows-x86_64:
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: windows-x86_64
       runner: windows-2022
@@ -32,6 +33,7 @@ jobs:
 
   build-linux-x86_64:
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: linux-x86_64
       runner: ubuntu-latest
@@ -50,6 +52,7 @@ jobs:
 
   build-linux-arm64:
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: linux-arm64
       runner: ubuntu-24.04-arm
@@ -68,6 +71,7 @@ jobs:
 
   build-macos-x86_64:
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: macos-x86_64
       runner: macos-15-intel
@@ -86,6 +90,7 @@ jobs:
 
   build-macos-arm64:
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: macos-arm64
       runner: macos-latest

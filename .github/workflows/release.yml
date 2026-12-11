@@ -151,6 +151,7 @@ jobs:
     if: ${{ needs.resolve.outputs.rebuild == 'true' }}
     needs: [resolve]
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: windows-x86_64
       runner: windows-2022
@@ -176,6 +177,7 @@ jobs:
     if: ${{ needs.resolve.outputs.rebuild == 'true' }}
     needs: [resolve]
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: linux-x86_64
       runner: ubuntu-latest
@@ -201,6 +203,7 @@ jobs:
     if: ${{ needs.resolve.outputs.rebuild == 'true' }}
     needs: [resolve]
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: linux-arm64
       runner: ubuntu-24.04-arm
@@ -226,6 +229,7 @@ jobs:
     if: ${{ needs.resolve.outputs.rebuild == 'true' }}
     needs: [resolve]
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: macos-x86_64
       runner: macos-15-intel
@@ -251,6 +255,7 @@ jobs:
     if: ${{ needs.resolve.outputs.rebuild == 'true' }}
     needs: [resolve]
     uses: ./.github/workflows/_build-platform.yml
+    secrets: inherit
     with:
       platform_id: macos-arm64
       runner: macos-latest
