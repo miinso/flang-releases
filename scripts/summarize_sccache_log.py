@@ -16,6 +16,9 @@ KEEP = re.compile(
     r"\b(WARN|ERROR)\b|Error executing cache write|Cache read error|"
     r"shutting down|storage write check|panicked",
 )
+# a cache miss: the store answers 404 for a key it does not hold yet
+MISS = re.compile(r"read failed NotFound")
+KEY = re.compile(r"\bpath=\S+")
 PREFIX = re.compile(r"^\[?\d{4}-\d\d-\d\dT[\d:.]+Z?\s+")
 HOST = re.compile(r"https?://[^\s/\"']+")
 HEX = re.compile(r"\b[0-9a-fA-F]{16,}\b")
@@ -31,6 +34,7 @@ def mask(line):
 def shape(line):
     """the message without what differs from one compile to the next."""
     line = PREFIX.sub("", mask(line))
+    line = KEY.sub("path=<key>", line)
     line = PATH.sub("<path>", line)
     return NUMBER.sub("N", line)[:300]
 
@@ -45,11 +49,15 @@ def main():
     counts = collections.Counter()
     first = {}
     total = 0
+    misses = 0
     try:
         with open(args.log, encoding="utf-8", errors="replace") as log:
             for line in log:
                 total += 1
                 if not KEEP.search(line):
+                    continue
+                if MISS.search(line):
+                    misses += 1
                     continue
                 key = shape(line.rstrip())
                 counts[key] += 1
@@ -60,7 +68,11 @@ def main():
         return 0
 
     with open(args.output, "w", encoding="utf-8") as out:
-        out.write("log lines: {}, kept: {}, distinct: {}\n".format(total, sum(counts.values()), len(counts)))
+        out.write(
+            "log lines: {}, cache misses: {}, kept: {}, distinct: {}\n".format(
+                total, misses, sum(counts.values()), len(counts)
+            )
+        )
         for key, count in counts.most_common(args.top):
             out.write("\n{:>6} x {}\n         first: {}\n".format(count, key, first[key]))
     return 0
