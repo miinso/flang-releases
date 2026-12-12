@@ -217,6 +217,7 @@ jobs:
           echo "TIMINGS_FILE=.timings-${{ inputs.platform_id }}.txt" >> "$GITHUB_ENV"
           echo "SCCACHE_STATS_FILE=sccache-stats-${{ inputs.platform_id }}.txt" >> "$GITHUB_ENV"
           echo "METRICS_FILE=ci-metrics-${{ inputs.platform_id }}.json" >> "$GITHUB_ENV"
+          echo "SCCACHE_ERRORS_FILE=sccache-errors-${{ inputs.platform_id }}.txt" >> "$GITHUB_ENV"
           : > ".timings-${{ inputs.platform_id }}.txt"
 
       - name: Show system information (Unix)
@@ -280,6 +281,13 @@ jobs:
             echo "AWS_SECRET_ACCESS_KEY=$SECRET_KEY"
           } >> "$GITHUB_ENV"
           echo "sccache storage: bucket, prefix llvm-${LLVM_MAJOR}"
+
+      - name: Turn on the sccache debug log
+        shell: bash
+        run: |
+          # sccache counts cache write errors in its stats, and says why only here
+          echo "SCCACHE_LOG=debug" >> "$GITHUB_ENV"
+          echo "SCCACHE_ERROR_LOG=${GITHUB_WORKSPACE}/sccache-debug.log" >> "$GITHUB_ENV"
 
       - name: Restore LLVM source cache
         id: cache-llvm
@@ -399,6 +407,7 @@ jobs:
             -e SCCACHE_DIR=/cache/sccache \
             -e SCCACHE_BUCKET -e SCCACHE_ENDPOINT -e SCCACHE_REGION \
             -e SCCACHE_S3_KEY_PREFIX -e SCCACHE_S3_USE_SSL \
+            -e SCCACHE_LOG -e SCCACHE_ERROR_LOG=/work/sccache-debug.log \
             -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
             -e CMAKE_PRESET="${CMAKE_PRESET}" \
             -e LLVM_MAJOR="${LLVM_MAJOR}" \
@@ -443,7 +452,7 @@ jobs:
               ninja -C /work/build tools/llvm-ar/install
 
               sccache --show-stats > "/work/${SCCACHE_STATS_FILE}" || true
-              chown -R "$(stat -c %u:%g /work)" /work/build /work/install "/work/${SCCACHE_STATS_FILE}" || true
+              chown -R "$(stat -c %u:%g /work)" /work/build /work/install "/work/${SCCACHE_STATS_FILE}" /work/sccache-debug.log || true
             '
           end="$(date +%s)"
           echo "configure_build_install=$((end-start))" >> "$TIMINGS_FILE"
@@ -482,7 +491,22 @@ jobs:
         if: ${{ !inputs.use_docker }}
         shell: bash
         run: |
+          command -v sccache
           (sccache --show-stats || true) > "$SCCACHE_STATS_FILE"
+
+      - name: Sum up sccache cache errors
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          "${PYTHON_FOR_TOOLS}" scripts/summarize_sccache_log.py \
+            --log sccache-debug.log --output "$SCCACHE_ERRORS_FILE"
+          cat "$SCCACHE_ERRORS_FILE"
+          {
+            echo '### sccache cache errors (`${{ inputs.platform_id }}`)'
+            echo '```'
+            cat "$SCCACHE_ERRORS_FILE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish sccache stats to summary
         if: ${{ always() && inputs.use_docker }}
@@ -676,4 +700,5 @@ jobs:
           path: |
             ${{ env.METRICS_FILE }}
             ${{ env.SCCACHE_STATS_FILE }}
+            ${{ env.SCCACHE_ERRORS_FILE }}
           retention-days: 30
