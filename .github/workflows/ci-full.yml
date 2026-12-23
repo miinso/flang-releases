@@ -12,6 +12,9 @@ on:
       hosts:
         description: 'json list of {os, ours, official}'
         required: true
+      version:
+        description: 'llvm version of both'
+        default: '21.1.8'
 
 permissions:
   contents: read
@@ -25,30 +28,33 @@ jobs:
         include: ${{ fromJSON(inputs.hosts) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: flang+llvm-21.1.8-${{ matrix.ours }}
+          name: flang+llvm-${{ inputs.version }}-${{ matrix.ours }}
           path: dl
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - name: Unpack both compilers
         run: |
           mkdir -p ours official
+          major=${VERSION%%.*}
           tar -xzf dl/*.tar.gz -C ours --strip-components=1
-          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/${{ matrix.official }}.tar.xz" |
+          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION/${{ matrix.official }}.tar.xz" |
             xz -dc -T0 | tar -xf - -C official --strip-components=1 \
-              "${{ matrix.official }}/bin/flang" "${{ matrix.official }}/bin/flang-21" "${{ matrix.official }}/bin/flang-new" \
-              "${{ matrix.official }}/include/flang" "${{ matrix.official }}/lib/clang/21/lib" "${{ matrix.official }}/lib/clang/21/include/ISO_Fortran_binding.h"
+              "${{ matrix.official }}/bin/flang" "${{ matrix.official }}/bin/flang-$major" "${{ matrix.official }}/bin/flang-new" \
+              "${{ matrix.official }}/include/flang" "${{ matrix.official }}/lib/clang/$major/lib" "${{ matrix.official }}/lib/clang/$major/include/ISO_Fortran_binding.h"
           ls -la ours/bin official/bin
           official/bin/flang --version | head -1; ours/bin/flang --version | head -1
           find ours official -name 'libflang_rt.runtime*.a' -not -name '*wasm32*'
           # the comparison takes the header from here
-          mkdir -p ours/include/flang && cp -n ours/lib/clang/21/include/ISO_Fortran_binding.h ours/include/flang/ || true
+          mkdir -p ours/include/flang && cp -n ours/lib/clang/$major/include/ISO_Fortran_binding.h ours/include/flang/ || true
       - name: Get the tests
         run: |
-          git clone -q --depth 1 --filter=blob:none --sparse -b llvmorg-21.1.8 https://github.com/llvm/llvm-test-suite suite
+          git clone -q --depth 1 --filter=blob:none --sparse -b "llvmorg-$VERSION" https://github.com/llvm/llvm-test-suite suite
           git -C suite sparse-checkout set Fortran/gfortran
       - name: Compare
         run: |
