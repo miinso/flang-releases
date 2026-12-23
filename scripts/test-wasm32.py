@@ -37,71 +37,184 @@ def find_native_flang_rt_dir(install_dir: Path) -> Path:
         if matches:
             return matches[0].parent
 
-    # Fallback: look for any flang_rt file
+    # Fallback: look for any flang_rt file. not the wasm32 runtime an earlier
+    # run of this script installed: with llvm 20 (native runtime is
+    # libFortranRuntime.a) it is the only flang_rt file in the install tree
     for pattern in ["**/libflang_rt*", "**/flang_rt*"]:
-        matches = list(install_dir.glob(pattern))
+        matches = [m for m in install_dir.glob(pattern) if "wasm32" not in m.name]
         if matches:
             return matches[0].parent
 
     raise FileNotFoundError(f"Could not find native flang_rt in {install_dir}")
 
 
+def module_source_dir(llvm_project: Path) -> Path:
+    """Directory of the intrinsic module sources: flang-rt/lib/runtime since
+    llvm 23 (built by the flang-rt runtimes build), flang/module before."""
+    new = llvm_project / "flang-rt" / "lib" / "runtime"
+    if (new / "iso_c_binding.f90").exists():
+        return new
+    return llvm_project / "flang" / "module"
+
+
+def resource_module_layout(llvm_project: Path) -> bool:
+    """True for llvm >= 23: modules are per target triple in the resource dir
+    (lib/clang/<major>/finclude/flang/<triple>) and the driver passes that
+    directory to the frontend when it exists."""
+    return module_source_dir(llvm_project).name == "runtime"
+
+
 def has_target_sizes(llvm_project: Path) -> bool:
     """True when the patch set that makes flang emit target sizes is applied
     (descriptors, runtime call arguments, per-arch intrinsic modules)."""
-    src = llvm_project / "flang" / "module" / "iso_c_binding.f90"
+    src = module_source_dir(llvm_project) / "iso_c_binding.f90"
     return src.exists() and "__wasm32__" in src.read_text()
 
 
-# same order as flang/tools/f18/CMakeLists.txt
+def wasm_module_dir(flang: Path, llvm_project: Path, install_dir: Path, arch="wasm32") -> Path:
+    """Where flang looks for the intrinsic modules of a wasm target."""
+    if not resource_module_layout(llvm_project):
+        # <= 22: the patched frontend searches include/flang/<arch> first
+        return install_dir / "include" / "flang" / arch
+    result = run(f'"{flang}" -print-resource-dir')
+    resource = Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
+    if resource is None or not resource.is_dir():
+        found = sorted((install_dir / "lib" / "clang").glob("*"))
+        if not found:
+            raise FileNotFoundError(f"no resource dir under {install_dir / 'lib' / 'clang'}")
+        resource = found[-1]
+    return resource / "finclude" / "flang" / f"{arch}-unknown-emscripten"
+
+
+# dependency order (flang/tools/f18/CMakeLists.txt up to 22,
+# flang-rt/lib/runtime/CMakeLists.txt since 23)
 WASM_MODULES = [
     "__fortran_builtins", "__cuda_builtins", "__fortran_type_info",
     "__fortran_ieee_exceptions", "iso_fortran_env_impl", "iso_fortran_env",
     "ieee_exceptions", "ieee_arithmetic", "ieee_features", "iso_c_binding",
-    "__ppc_types", "__cuda_device", "cudadevice", "cooperative_groups",
+    "__ppc_types", "__cuda_device", "cuda_runtime_api", "cudadevice",
+    "cooperative_groups", "flang_debug",
 ]
-CUDA_MODULES = {"__cuda_device", "cudadevice", "cooperative_groups"}
+CUDA_MODULES = {"__cuda_device", "cuda_runtime_api", "cudadevice", "cooperative_groups"}
+# not in every llvm major (cooperative_groups is new in 21, flang_debug in 22,
+# cuda_runtime_api in 23)
+OPTIONAL_MODULES = {"cooperative_groups", "flang_debug", "cuda_runtime_api"}
+# built for powerpc targets only since 23 (every target before)
+PPC_MODULES = {"__ppc_types", "__ppc_intrinsics", "mma"}
+
+
+def wasm_module_plan(llvm_project: Path):
+    """Which intrinsic modules to build for a wasm target, from the sources of
+    this llvm: (modules in build order, optional modules that have no source,
+    sources this script does not know). Reads only."""
+    srcdir = module_source_dir(llvm_project)
+    per_target = resource_module_layout(llvm_project)
+    modules = [m for m in WASM_MODULES if not (per_target and m in PPC_MODULES)]
+    absent = [m for m in modules if m in OPTIONAL_MODULES and not (srcdir / f"{m}.f90").exists()]
+    # a source the list does not know would be left out without a word
+    unknown = sorted(p.stem for p in srcdir.glob("*.f90") if p.stem not in WASM_MODULES and p.stem not in PPC_MODULES)
+    return [m for m in modules if m not in absent], absent, unknown
 
 
 def build_wasm_modules(flang: Path, llvm_project: Path, install_dir: Path, arch="wasm32") -> bool:
-    """Build the intrinsic modules for a wasm target into include/flang/<arch>.
-    flang looks there before include/flang when the target is wasm."""
+    """Build the intrinsic modules for a wasm target.
+    <= 22: into include/flang/<arch>, which the patched flang searches before
+    include/flang when the target is wasm.
+    >= 23: into <resource-dir>/finclude/flang/<triple>, the per-target
+    directory the driver passes as -fintrinsic-modules-path when it exists."""
     triple = f"{arch}-unknown-emscripten"
-    out = install_dir / "include" / "flang" / arch
+    srcdir = module_source_dir(llvm_project)
+    per_target = resource_module_layout(llvm_project)
+    out = wasm_module_dir(flang, llvm_project, install_dir, arch)
+    print(f"module sources: {srcdir}")
+    print(f"module output:  {out}")
     out.mkdir(parents=True, exist_ok=True)
-    for stale in out.glob("*.mod"):
+    for stale in list(out.glob("*.mod")) + list(out.glob("omp_lib.h")):
         stale.unlink()
-    for m in WASM_MODULES:
-        drv = f"-fc1 -triple {triple} -xcuda" if m in CUDA_MODULES else f"--target={triple}"
-        src = llvm_project / "flang" / "module" / f"{m}.f90"
+    modules, absent, unknown = wasm_module_plan(llvm_project)
+    if unknown:
+        print(f"FAIL: module sources not in WASM_MODULES: {' '.join(unknown)}")
+        return False
+    for m in absent:
+        print(f"note: no {m}.f90 in this llvm, not built")
+    for m in modules:
+        # -fc1 gets no default module path from the driver, so name it
+        drv = (
+            f'-fc1 -triple {triple} -xcuda -fintrinsic-modules-path "{out}"'
+            if m in CUDA_MODULES
+            else f"--target={triple}"
+        )
+        src = srcdir / f"{m}.f90"
         if run(f'"{flang}" {drv} -cpp -fsyntax-only -module-dir "{out}" "{src}"').returncode != 0:
             return False
-    # omp_lib: kinds derive from iso_c_binding, the source needs no change
+        if not (out / f"{m}.mod").exists():
+            print(f"FAIL: {m}.mod was not written to {out}")
+            return False
+    # omp_lib: kinds derive from iso_c_binding, the source needs no change.
+    # 22 moved the template to openmp/module and the version to openmp/CMakeLists.txt
     omp = llvm_project / "openmp" / "runtime"
-    template = omp / "src" / "include" / "omp_lib.F90.var"
-    if template.exists():
-        cmake = (omp / "CMakeLists.txt").read_text()
-        version = {}
-        for key in ("MAJOR", "MINOR"):
-            found = re.search(r"set\(LIBOMP_VERSION_" + key + r" (\d+)", cmake)
-            version[key] = found.group(1) if found else "0"
-        # the build number comes from kmp_version.cpp, as in libomp_get_build_number()
-        found = re.search(r"#define KMP_VERSION_BUILD\s+(\d+)", (omp / "src" / "kmp_version.cpp").read_text())
-        text = template.read_text()
-        for key, value in {
-            "@LIBOMP_VERSION_MAJOR@": version["MAJOR"],
-            "@LIBOMP_VERSION_MINOR@": version["MINOR"],
-            "@LIBOMP_VERSION_BUILD@": found.group(1) if found else "0",
-            "@LIBOMP_BUILD_DATE@": "No_Timestamp",
-            "@LIBOMP_OMP_YEAR_MONTH@": "201611",
-        }.items():
+    templates = [
+        llvm_project / "openmp" / "module" / "omp_lib.F90.var",
+        omp / "src" / "include" / "omp_lib.F90.var",
+    ]
+    template = next((t for t in templates if t.exists()), None)
+    if template is None:
+        print("FAIL: omp_lib.F90.var not found, looked in:")
+        for t in templates:
+            print(f"  {t}")
+        return False
+    print(f"omp_lib template: {template}")
+    cmake = "".join(
+        f.read_text() for f in (llvm_project / "openmp" / "CMakeLists.txt", omp / "CMakeLists.txt") if f.exists()
+    )
+    values = {}
+    for key, default in (("VERSION_MAJOR", None), ("VERSION_MINOR", None), ("OMP_YEAR_MONTH", "201611")):
+        found = re.search(r"set\(LIBOMP_" + key + r" (\d+)", cmake)
+        if not found and default is None:
+            print(f"FAIL: LIBOMP_{key} not found in the openmp CMakeLists.txt files")
+            return False
+        values[key] = found.group(1) if found else default
+    # the build number comes from kmp_version.cpp, as in libomp_get_build_number()
+    found = re.search(r"#define KMP_VERSION_BUILD\s+(\d+)", (omp / "src" / "kmp_version.cpp").read_text())
+    text = template.read_text()
+    subst = {
+        "@LIBOMP_VERSION_MAJOR@": values["VERSION_MAJOR"],
+        "@LIBOMP_VERSION_MINOR@": values["VERSION_MINOR"],
+        "@LIBOMP_VERSION_BUILD@": found.group(1) if found else "0",
+        "@LIBOMP_BUILD_DATE@": "No_Timestamp",
+        "@LIBOMP_OMP_YEAR_MONTH@": values["OMP_YEAR_MONTH"],
+    }
+    for key, value in subst.items():
+        text = text.replace(key, value)
+    left = sorted(set(re.findall(r"@LIBOMP_\w+@", text)))
+    if left:
+        print(f"FAIL: unsubstituted values in {template.name}: {' '.join(left)}")
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        f90 = Path(tmp) / "omp_lib.F90"
+        f90.write_text(text)
+        if run(f'"{flang}" --target={triple} -cpp -fsyntax-only -module-dir "{out}" "{f90}"').returncode != 0:
+            return False
+    for m in ("omp_lib", "omp_lib_kinds"):
+        if not (out / f"{m}.mod").exists():
+            print(f"FAIL: {m}.mod was not written to {out}")
+            return False
+    # >= 23 keeps omp_lib.h next to the modules of each target; its kinds come
+    # from int_ptr_kind(), so the same text serves every target
+    header = template.with_name("omp_lib.h.var")
+    if per_target and header.exists():
+        text = header.read_text()
+        for key, value in subst.items():
             text = text.replace(key, value)
-        with tempfile.TemporaryDirectory() as tmp:
-            f90 = Path(tmp) / "omp_lib.F90"
-            f90.write_text(text)
-            if run(f'"{flang}" --target={triple} -cpp -fsyntax-only -module-dir "{out}" "{f90}"').returncode != 0:
-                return False
-    print(f"{out}: {len(list(out.glob('*.mod')))} modules")
+        left = sorted(set(re.findall(r"@LIBOMP_\w+@", text)))
+        if left:
+            print(f"FAIL: unsubstituted values in {header.name}: {' '.join(left)}")
+            return False
+        (out / "omp_lib.h").write_text(text)
+        print(f"wrote {out / 'omp_lib.h'}")
+    built = sorted(p.name for p in out.glob("*.mod"))
+    print(f"{out}: {len(built)} modules")
+    print("  " + " ".join(built))
     return True
 
 
@@ -136,6 +249,12 @@ def main():
     parser.add_argument("--skip-build", action="store_true", help="Skip building wasm32 runtime")
     parser.add_argument("--skip-test", action="store_true", help="Skip running tests")
     parser.add_argument("--skip-install", action="store_true", help="Skip installing wasm32 runtime")
+    parser.add_argument("--jobs", type=int, default=0, help="make jobs for the wasm32 runtime (default: cpu count)")
+    parser.add_argument(
+        "--allow-no-target-sizes",
+        action="store_true",
+        help="do not fail when the target-size patch set is missing (module build and e2e are then skipped)",
+    )
     args = parser.parse_args()
 
     install_dir = Path(args.install_dir).resolve()
@@ -143,15 +262,16 @@ def main():
     source_dir = Path(args.source_dir).resolve()
     script_dir = find_script_dir()
     makefile = script_dir.parent / "Makefile.wasm32"
-    flang = install_dir / "bin" / "flang-new"
     wasm32_runtime = build_dir / "libflang_rt.runtime.wasm32.a"
+    # what ran and how it ended, printed at the end
+    stages = {}
 
-    if not flang.exists():
-        # Try .exe for Windows
-        flang = install_dir / "bin" / "flang-new.exe"
-        if not flang.exists():
-            print(f"Error: flang-new not found in {install_dir / 'bin'}")
-            sys.exit(1)
+    # 23 installs flang only (flang-new is added later by the packaging step)
+    names = ["flang-new", "flang-new.exe", "flang", "flang.exe"]
+    flang = next((install_dir / "bin" / n for n in names if (install_dir / "bin" / n).exists()), None)
+    if flang is None:
+        print(f"Error: none of {' '.join(names)} found in {install_dir / 'bin'}")
+        sys.exit(1)
 
     print("=" * 60)
     print("wasm32 Cross-Compilation Test")
@@ -180,6 +300,8 @@ def main():
             jobs = multiprocessing.cpu_count()
         except:
             jobs = 4
+        if args.jobs > 0:
+            jobs = args.jobs
 
         # Pass ROOT to make so it finds llvm-project and uses correct build dir
         result = run(f'make -f "{makefile}" ROOT="{source_dir}" BUILD="{build_dir}" -j{jobs}')
@@ -192,9 +314,22 @@ def main():
             sys.exit(1)
 
         print(f"PASS: Built {wasm32_runtime}")
+        stages["runtime"] = "PASS"
+    else:
+        stages["runtime"] = "skipped (--skip-build)"
 
     target_sizes = has_target_sizes(llvm_project)
-    if target_sizes and not args.skip_build:
+    if not target_sizes:
+        where = module_source_dir(llvm_project) / "iso_c_binding.f90"
+        if not args.allow_no_target_sizes:
+            print(f"FAIL: no __wasm32__ in {where}: the target-size patch set is not applied,")
+            print("      the wasm32 modules and the e2e program would be skipped")
+            sys.exit(1)
+        print(f"SKIP: no __wasm32__ in {where}, wasm32 modules and e2e are not run")
+        stages["modules"] = stages["e2e"] = "skipped (no target-size patch set)"
+    elif args.skip_build:
+        stages["modules"] = "skipped (--skip-build)"
+    else:
         print("\n" + "=" * 60)
         print("Step 1b: Building wasm32 intrinsic modules")
         print("=" * 60)
@@ -202,6 +337,7 @@ def main():
             print("FAIL: Failed to build wasm32 intrinsic modules")
             sys.exit(1)
         print("PASS: Built wasm32 intrinsic modules")
+        stages["modules"] = "PASS"
 
     # Step 2: Test IR output
     if not args.skip_test:
@@ -371,6 +507,12 @@ end subroutine
             # char length params should be i32 on wasm32
             if re.search(r'define void @greet_\(ptr[^,]*, ptr[^,]*, i32[^,]*, i32', char_ir):
                 print("PASS: character ops use i32 length params on wasm32")
+            elif target_sizes:
+                print("FAIL: character length params are not i32 on wasm32")
+                for line in char_ir.splitlines():
+                    if "@greet_" in line:
+                        print(f"  {line}")
+                sys.exit(1)
             else:
                 print("PASS: character operations compile for wasm32 (signature check skipped)")
 
@@ -400,6 +542,29 @@ end subroutine
             else:
                 print("FAIL: expected SUM/MAXVAL runtime calls in IR")
                 sys.exit(1)
+
+            # the C kinds must come from the modules of the target: a kind of
+            # -1 is a compile error, so this fails when the host modules are used
+            if target_sizes:
+                kinds_f90 = tmpdir / "kinds_test.f90"
+                for name, opt, size in (("wasm32", "--target=wasm32-unknown-emscripten", 4), ("native", "", 8)):
+                    if size == 8 and sys.maxsize <= 2**32:
+                        continue
+                    kinds_f90.write_text(f'''\
+module kinds_test
+  use iso_c_binding
+  integer, parameter :: want = {size}
+  integer(kind=merge(4, -1, c_size_t == want .and. c_intptr_t == want &
+      .and. c_sizeof(c_null_ptr) == want .and. c_sizeof(c_null_funptr) == want)) :: ok
+end module
+''')
+                    result = run(f'"{flang}" {opt} -fsyntax-only -J "{tmpdir}" "{kinds_f90}"')
+                    if result.returncode != 0:
+                        print(f"FAIL: {name}: c_size_t, c_intptr_t or the C pointer size is not {size}")
+                        print("  (intrinsic modules of another target, or none, were found)")
+                        sys.exit(1)
+                    print(f"PASS: {name} iso_c_binding has c_size_t = c_intptr_t = pointer size = {size}")
+            stages["ir"] = "PASS"
 
             # Step 3: End-to-end test
             print("\n" + "=" * 60)
@@ -431,6 +596,7 @@ end subroutine
             else:
                 print("FAIL: Expected 'Hello from wasm32!' in output")
                 sys.exit(1)
+            stages["hello"] = "PASS"
 
             # descriptors, type-bound calls, finalization, common blocks,
             # namelist, inquire, bind(c) character arguments
@@ -460,6 +626,11 @@ end subroutine
                             print(f"  want: {w}")
                     sys.exit(1)
                 print("PASS: wasm32-e2e ran with the expected output")
+                stages["e2e"] = "PASS"
+    else:
+        stages["ir"] = stages["hello"] = "skipped (--skip-test)"
+        if target_sizes:
+            stages["e2e"] = "skipped (--skip-test)"
 
     # Step 4: Install wasm32 runtime
     if not args.skip_install:
@@ -476,10 +647,13 @@ end subroutine
             native_rt_dir = find_native_flang_rt_dir(install_dir)
             print(f"Found native flang_rt in: {native_rt_dir}")
             wasm32_rt_dir = native_rt_dir.parent / "wasm32-unknown-emscripten"
+            where = "as sibling to native flang_rt"
         except FileNotFoundError:
-            # LLVM 20.x: no native flang_rt (FLANG_INCLUDE_RUNTIME=OFF)
+            # LLVM 20.x: the native runtime is lib/libFortranRuntime.a, there
+            # is no flang_rt to sit next to
             print("No native flang_rt found, using default install path")
             wasm32_rt_dir = install_dir / "lib" / "wasm32-unknown-emscripten"
+            where = "in the default path"
         wasm32_rt_dir.mkdir(parents=True, exist_ok=True)
 
         # Copy runtime
@@ -488,10 +662,18 @@ end subroutine
         shutil.copy2(wasm32_runtime, dest)
 
         print(f"Installed: {dest}")
-        print(f"PASS: wasm32 runtime installed as sibling to native flang_rt")
+        print(f"PASS: wasm32 runtime installed {where}")
+        stages["install"] = "PASS"
+    else:
+        stages["install"] = "skipped (--skip-install)"
 
     print("\n" + "=" * 60)
-    print("All tests passed!")
+    for name in ("runtime", "modules", "ir", "hello", "e2e", "install"):
+        print(f"stage {name}: {stages.get(name, 'not run')}")
+    if all(v == "PASS" for v in stages.values()) and len(stages) == 6:
+        print("All tests passed!")
+    else:
+        print("Done, with stages skipped (see above)")
     print("=" * 60)
 
 

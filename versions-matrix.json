@@ -9,6 +9,11 @@
       "llvm_version": "21.1.8",
       "tracked_minor": "21.1",
       "patches_dir": "patches/21"
+    },
+    {
+      "llvm_version": "22.1.8",
+      "tracked_minor": "22.1",
+      "patches_dir": "patches/22"
     }
   ]
 }

@@ -2,7 +2,7 @@ ROOT = $(abspath .)
 SOURCE = $(ROOT)/llvm-project
 BUILD = $(ROOT)/build
 
-# auto-detect flang-rt (>=20.x) vs flang/runtime (<=19.x)
+# auto-detect flang-rt (>=21.x) vs flang/runtime (<=20.x)
 ifneq ($(wildcard $(SOURCE)/flang-rt/lib/runtime/*.cpp),)
   RUNTIME_SOURCES := $(wildcard $(SOURCE)/flang-rt/lib/runtime/*.cpp)
   RUNTIME_INCLUDE := -I$(BUILD)/flang-rt/include -I$(SOURCE)/flang-rt/include
@@ -11,6 +11,22 @@ else
   RUNTIME_SOURCES := $(wildcard $(SOURCE)/flang/runtime/*.cpp)
   RUNTIME_INCLUDE := -I$(BUILD)/tools/flang/runtime
   CONFIG_H = $(BUILD)/tools/flang/runtime/config.h
+endif
+
+# 23 keeps gpu offload variants next to the host sources (see gpu_sources and
+# AddFlangRTOffload.cmake in flang-rt): io-api-gpu.cpp is the device side of
+# the i/o rpc, io-stmt-minimal.cpp redefines what io-stmt.cpp defines.
+# no-op for older majors.
+RUNTIME_EXCLUDE := io-api-gpu.cpp io-stmt-minimal.cpp
+RUNTIME_SOURCES := $(filter-out $(addprefix %/,$(RUNTIME_EXCLUDE)),$(RUNTIME_SOURCES))
+
+# 23: ProgramStart calls RegisterRPCHandlers() from io-api-server.cpp, a host
+# source that includes libc's <shared/rpc.h>; same flags as
+# cmake/Modules/FindLibcCommonUtils.cmake
+ifneq ($(wildcard $(SOURCE)/flang-rt/lib/runtime/io-api-server.cpp),)
+  RUNTIME_CXXFLAGS += -isystem $(SOURCE)/libc
+  RUNTIME_CXXFLAGS += -DLIBC_NAMESPACE=__llvm_libc_common_utils
+  RUNTIME_CXXFLAGS += -DLIBC_THREAD_MODE=LIBC_THREAD_MODE_SINGLE
 endif
 
 RUNTIME_SOURCES += $(SOURCE)/flang/lib/Decimal/decimal-to-binary.cpp
