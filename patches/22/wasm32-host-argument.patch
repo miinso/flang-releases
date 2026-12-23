@@ -1,0 +1,16 @@
+diff --git a/flang/lib/Optimizer/CodeGen/TargetRewrite.cpp b/flang/lib/Optimizer/CodeGen/TargetRewrite.cpp
+index 8ca2869..f1e3f9a 100644
+--- a/flang/lib/Optimizer/CodeGen/TargetRewrite.cpp
++++ b/flang/lib/Optimizer/CodeGen/TargetRewrite.cpp
+@@ -986,7 +986,10 @@ public:
+                 fir::CodeGenSpecifics::getTypeAndAttr(ty));
+           });
+ 
+-      if (func.template getArgAttrOfType<mlir::UnitAttr>(
++      // The register behind `nest` is for trampolines. wasm has neither, and its
++      // backend refuses the attribute.
++      if (!fir::getTargetTriple(getModule()).isWasm() &&
++          func.template getArgAttrOfType<mlir::UnitAttr>(
+               index, fir::getHostAssocAttrName())) {
+         extraAttrs.push_back(
+             {newInTyAndAttrs.size() - 1,

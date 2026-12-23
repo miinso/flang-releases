@@ -5,6 +5,7 @@ Each folder holds our changes to one LLVM line. CI applies them in the order of 
 | File | What happens without it | Upstream |
 | --- | --- | --- |
 | `wasm32-*.patch` | wasm32 objects take the sizes of the 64-bit host | nothing yet |
+| `wasm32-host-argument.patch` | wasm32: the compiler refuses an internal procedure that uses a variable of its host. LLVM 21 has the fault without the message, and its code is right | nothing yet |
 | `windows-c-long.patch` | Windows: `c_long` has 8 bytes, C `long` has 4 | [#172034](https://github.com/llvm/llvm-project/pull/172034), in LLVM 23 |
 | `flang-rt-windows-append.patch` | Windows: `open(position='append')` writes over the start of the file | [#186144](https://github.com/llvm/llvm-project/pull/186144), in LLVM 23 |
 | `flang-nint-llround.patch` | Windows and wasm32: `nint(x, 8)` is wrong for negative numbers and beyond 32 bits | [#224580](https://github.com/llvm/llvm-project/pull/224580), open |
