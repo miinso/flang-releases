@@ -1,0 +1,29 @@
+diff --git a/flang/module/iso_c_binding.f90 b/flang/module/iso_c_binding.f90
+index 7891321..ef4c730 100644
+--- a/flang/module/iso_c_binding.f90
++++ b/flang/module/iso_c_binding.f90
+@@ -43,7 +43,7 @@
+   integer, parameter, public :: &
+     c_int = c_int32_t, &
+     c_short = c_int16_t, &
+-#ifdef __wasm32__
++#if defined(__wasm32__) || defined(_WIN32)
+     c_long = c_int32_t, &
+ #else
+     c_long = c_int64_t, &
+@@ -127,13 +127,13 @@
+     c_unsigned_char = c_uint8_t, &
+     c_unsigned_short = c_uint16_t, &
+     c_unsigned = c_uint32_t, &
+-#ifdef __wasm32__
++#if defined(__wasm32__) || defined(_WIN32)
+     c_unsigned_long = c_uint32_t, &
+ #else
+     c_unsigned_long = c_uint64_t, &
+ #endif
+     c_unsigned_long_long = c_uint64_t, &
+-#if __powerpc__
++#if defined(__powerpc__) || defined(_WIN32)
+     c_uintmax_t = c_uint64_t
+ #else
+     c_uintmax_t = c_uint128_t
