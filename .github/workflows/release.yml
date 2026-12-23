@@ -26,7 +26,7 @@ on:
         required: false
         default: ''
       llvm_fork_ref:
-        description: '[Advanced] LLVM fork ref used for rebuild. Empty -> auto (versions.env if same version, else flang-wasm32-llvmorg-{version})'
+        description: '[Advanced] LLVM fork ref used for rebuild. Empty -> auto (versions.env if same version, else llvmorg-{version})'
         required: false
         default: ''
       draft:

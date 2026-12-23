@@ -70,13 +70,7 @@ FFLAGS = -O2
 
 ## Bazel
 
-Use with [rules_fortran](https://github.com/miinso/rules_fortran):
-
-```starlark
-load("@rules_fortran//fortran:repositories.bzl", "flang_register_toolchains")
-
-flang_register_toolchains()
-```
+[rules_fortran](https://github.com/miinso/rules_fortran) downloads these archives by itself, see its [installation page](https://miinso.github.io/rules_fortran/guide/installation).
 
 ## Why
 
@@ -95,7 +89,7 @@ Fortran remains widely used in numerical computing, scientific simulation, and o
 ### CI Topology
 
 - `ci-pr.yml`: lightweight PR validation (Linux x86_64, preset `linux-x86_64`, wasm32 e2e)
-- `ci-full.yml`: full 5-platform builds (scheduled Tue/Fri 01:00 UTC + manual)
+- `ci-full.yml`: full 5-platform builds, started by hand
 - `release.yml`: release-only workflow, consumes artifacts from `ci-full` run or rebuilds
 
 `release.yml` workflow_dispatch inputs:
@@ -115,11 +109,7 @@ All build jobs use `.github/workflows/_build-platform.yml`.
 
 ### LLVM Source Policy
 
-LLVM source is pulled from fork, not from upstream `llvm/llvm-project` directly.
-
-- `LLVM_FORK_REPO` and `LLVM_FORK_REF` are defined in `versions.env`
-- CI fails immediately if `LLVM_FORK_REF` is empty
-- Fork ref is expected to include wasm32 patch set already applied
+The source is `LLVM_FORK_REPO` at `LLVM_FORK_REF` in `versions.env`, today the release tag of upstream. CI applies the patches of `patches/<LLVM major>` to it, in the order of their names.
 
 ### EMSDK Selection Policy
 
@@ -133,11 +123,7 @@ EMSDK is selected automatically from `emsdk-llvm-map.json` based on build LLVM m
 
 ### Automatic LLVM Version Tracking
 
-`llvm-version-watch.yml` runs daily and:
-
-1. Finds latest LLVM patch version in `TRACKED_LLVM_MINOR`
-2. Opens a PR when `versions.env` needs an update
-3. Updates `LLVM_VERSION` and `LLVM_FORK_REF` using `flang-wasm32-llvmorg-{version}` convention
+`auto-update.yml` runs daily and opens a PR when a minor version in `versions-matrix.json` has a new patch release. The newest minor also sets `LLVM_VERSION` and `LLVM_FORK_REF` in `versions.env`.
 
 ## License
 
