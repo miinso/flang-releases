@@ -6,6 +6,11 @@ on:
   # schedule:
   #   - cron: '0 1 * * 2,5'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'LLVM version to build (e.g. 22.1.8). Empty -> versions.env'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -30,6 +35,9 @@ jobs:
       install_linux_deps: false
       python_cmd: python
       timeout_minutes: 420
+      artifact_version: ${{ inputs.version }}
+      llvm_version_override: ${{ inputs.version }}
+      llvm_fork_ref_override: ${{ inputs.version && format('llvmorg-{0}', inputs.version) || '' }}
 
   build-linux-x86_64:
     uses: ./.github/workflows/_build-platform.yml
@@ -49,6 +57,9 @@ jobs:
       install_linux_deps: false
       python_cmd: python3
       timeout_minutes: 480
+      artifact_version: ${{ inputs.version }}
+      llvm_version_override: ${{ inputs.version }}
+      llvm_fork_ref_override: ${{ inputs.version && format('llvmorg-{0}', inputs.version) || '' }}
 
   build-linux-arm64:
     uses: ./.github/workflows/_build-platform.yml
@@ -68,6 +79,9 @@ jobs:
       install_linux_deps: false
       python_cmd: python3
       timeout_minutes: 480
+      artifact_version: ${{ inputs.version }}
+      llvm_version_override: ${{ inputs.version }}
+      llvm_fork_ref_override: ${{ inputs.version && format('llvmorg-{0}', inputs.version) || '' }}
 
   build-macos-x86_64:
     uses: ./.github/workflows/_build-platform.yml
@@ -87,6 +101,9 @@ jobs:
       install_linux_deps: false
       python_cmd: python3
       timeout_minutes: 420
+      artifact_version: ${{ inputs.version }}
+      llvm_version_override: ${{ inputs.version }}
+      llvm_fork_ref_override: ${{ inputs.version && format('llvmorg-{0}', inputs.version) || '' }}
 
   build-macos-arm64:
     uses: ./.github/workflows/_build-platform.yml
@@ -106,3 +123,6 @@ jobs:
       install_linux_deps: false
       python_cmd: python3
       timeout_minutes: 420
+      artifact_version: ${{ inputs.version }}
+      llvm_version_override: ${{ inputs.version }}
+      llvm_fork_ref_override: ${{ inputs.version && format('llvmorg-{0}', inputs.version) || '' }}
