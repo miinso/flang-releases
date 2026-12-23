@@ -47,7 +47,8 @@ program e2e
   type(shape_t) :: one
   character(len=:), allocatable :: s
   character(len=40) :: line
-  integer :: n, ni
+  integer :: n, ni, total
+  real(8), volatile :: x
   logical :: ex
   common /blk/ n
   namelist /small/ ni
@@ -73,7 +74,15 @@ program e2e
   print '(a,a)', "nml   ", trim(adjustl(line))
   inquire(file="no_such_file_here", exist=ex)
   print '(a,l2)', "inq   ", ex
+  total = 1; call add(4)
+  print '(a,i2)', "host  ", total
+  x = 3000000000.6d0
+  print '(a,i11)', "nint  ", nint(x, 8)
 contains
+  subroutine add(k)
+    integer, intent(in) :: k
+    total = total + k
+  end subroutine
   subroutine sub(x)
     integer :: x(:,:)
     print '(a,3i3)', "sect  ", size(x), shape(x)

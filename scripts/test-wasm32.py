@@ -118,6 +118,8 @@ cstr    5 4
 common 7
 nml   &SMALL NI= 5/
 inq    F
+host   5
+nint   3000000001
 """
 
 
