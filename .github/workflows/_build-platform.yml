@@ -448,6 +448,8 @@ jobs:
                 ninja -C /work/build tools/flang/tools/f18/install
               else
                 ninja -C /work/build tools/flang/tools/install
+                # ISO_Fortran_binding.h
+                ninja -C /work/build install-flang-fortran-binding
               fi
               ninja -C /work/build tools/llvm-nm/install
               ninja -C /work/build tools/llvm-ar/install
@@ -457,6 +459,19 @@ jobs:
             '
           end="$(date +%s)"
           echo "configure_build_install=$((end-start))" >> "$TIMINGS_FILE"
+
+      - name: Build the Fortran runtime against glibc
+        if: ${{ inputs.use_docker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 20.x builds its runtime with the compiler, not on its own
+          if [ "$LLVM_MAJOR" -lt 21 ]; then exit 0; fi
+          start="$(date +%s)"
+          docker run --rm -v "${PWD}:/work" -e TARGET_TRIPLE ubuntu:22.04 \
+            bash /work/scripts/build_glibc_runtime.sh
+          end="$(date +%s)"
+          echo "build_glibc_runtime=$((end-start))" >> "$TIMINGS_FILE"
 
       - name: Configure, build and install (Host)
         if: ${{ !inputs.use_docker }}
@@ -483,6 +498,8 @@ jobs:
             ninja -C build tools/flang/tools/f18/install
           else
             ninja -C build tools/flang/tools/install
+            # ISO_Fortran_binding.h
+            ninja -C build install-flang-fortran-binding
           fi
           ninja -C build tools/llvm-nm/install
           ninja -C build tools/llvm-ar/install
@@ -520,6 +537,17 @@ jobs:
             cat "$SCCACHE_STATS_FILE" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Test native programs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 20.x has none of the fixes this looks for
+          if [ "$LLVM_MAJOR" -lt 21 ]; then exit 0; fi
+          start="$(date +%s)"
+          bash scripts/test-native.sh install
+          end="$(date +%s)"
+          echo "test_native=$((end-start))" >> "$TIMINGS_FILE"
 
       - name: Setup Emscripten (Unix)
         if: runner.os != 'Windows'
