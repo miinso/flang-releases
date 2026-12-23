@@ -101,14 +101,14 @@ Fortran remains widely used in numerical computing, scientific simulation, and o
 `release.yml` workflow_dispatch inputs:
 
 - `rebuild` (bool): rebuild all platforms in release run
-- `source_run_id` (string): consume artifacts from a specific `ci-full` run
-- `tag` (string): override release tag
+- `source_run_id` (string): which `ci-full` run of this commit to take, the newest by default
+- `tag` (string): release tag, `v<version>` by default. A second build of a version needs its own, like `v21.1.8.bcr.1`
 - `version` (string): single source of version truth for artifact/tag/build (recommended to fill this only)
 - `llvm_fork_repo` (string, advanced): LLVM fork repo override
 - `llvm_fork_ref` (string, advanced): LLVM fork ref override
 - `draft` (bool): draft/public release toggle
 
-When `rebuild=false`, `release.yml` downloads artifacts from an existing successful `ci-full.yml` run (same commit SHA by default, or explicit `source_run_id`).
+When `rebuild=false`, `release.yml` downloads artifacts from a successful `ci-full.yml` run of the same commit.
 When `rebuild=true`, `release.yml` builds from `llvm_fork_repo`/`llvm_fork_ref` (input override or `versions.env`/auto defaults).
 
 All build jobs use `.github/workflows/_build-platform.yml`.
