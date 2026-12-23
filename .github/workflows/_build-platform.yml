@@ -671,6 +671,8 @@ jobs:
           if [ "${{ inputs.use_docker }}" = "true" ]; then
             # musl-static builds embed musl libc; MIT requires its notice to ship with binaries
             cp third_party/musl-COPYRIGHT.txt "$package_root/THIRD-PARTY-NOTICES-musl.txt"
+            # and the long double functions of openlibm (see the builder's Dockerfile)
+            cp third_party/openlibm-LICENSE.md "$package_root/THIRD-PARTY-NOTICES-openlibm.md"
           fi
           package_file="${package_root}-${TARGET_TRIPLE}.${{ inputs.artifact_format }}"
           tar -czf "$package_file" "$package_root"

@@ -1,0 +1,58 @@
+faults of openlibm 0.8.8 in long double functions. each has a line in scripts/test-native.sh
+- catanl: wrong for |z| = 1 and on the upper imaginary axis
+- ctanhl: nan for a real part beyond 5678
+- tgammal with 113 bits: no sign below zero, and gamma(6) is a little under 120
+
+--- a/src/s_catanl.c
++++ b/src/s_catanl.c
+@@ -99,16 +99,11 @@
+ 	x = creall(z);
+ 	y = cimagl(z);
+ 
+-	if ((x == 0.0L) && (y > 1.0L))
+-		goto ovrf;
+-
+ 	x2 = x * x;
+ 	a = 1.0L - x2 - (y * y);
+-	if (a == 0.0L)
+-		goto ovrf;
+ 
+ 	t = atan2l(2.0L * x, a) * 0.5L;
+-	w = redupil(t);
++	w = t;
+ 
+ 	t = y - 1.0L;
+ 	a = x2 + (t * t);
+--- a/src/s_ctanhl.c
++++ b/src/s_ctanhl.c
+@@ -54,6 +54,8 @@
+ 
+ 	x = creall(z);
+ 	y = cimagl(z);
++	if (fabsl(x) > 5000.0L)	/* cosh(2x) is infinite there */
++		return (copysignl(1.0L, x) + (4.0L * sinl(y) * cosl(y) * expl(-2.0L * fabsl(x))) * I);
+ 	d = coshl(2.0L * x) + cosl(2.0L * y);
+ 	w = sinhl(2.0L * x) / d + (sinl(2.0L * y) / d) * I;
+ 	return (w);
+--- a/ld128/e_tgammal.c
++++ b/ld128/e_tgammal.c
+@@ -24,6 +24,8 @@
+ tgammal(long double x)
+ {
+ 	int64_t i0,i1;
++	int sign;
++	long double p = 1;
+ 
+ 	GET_LDOUBLE_WORDS64(i0,i1,x);
+ 	if (((i0&0x7fffffffffffffffLL)|i1) == 0)
+@@ -35,5 +37,9 @@
+ 	if (i0==0xffff000000000000ULL && i1==0)
+ 		return (x-x);
+ 
+-	return expl(lgammal(x));
++	/* keeps whole numbers exact, and the sign below zero */
++	while (x > 2 && x < 100)
++		p *= --x;
++	p *= expl(lgammal_r(x, &sign));
++	return (sign < 0 ? -p : p);
+ }
