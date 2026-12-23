@@ -10,7 +10,7 @@ on:
         description: 'ci-full run id with the archives'
         required: true
       hosts:
-        description: 'json list of {os, ours, official}'
+        description: 'json list of {os, ours, official} or {os, ours, base_run, base_version}'
         required: true
       version:
         description: 'llvm version of both'
@@ -38,12 +38,26 @@ jobs:
           path: dl
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
+      # llvm has no flang for macos in some releases: another run of ours is the base then
+      - uses: actions/download-artifact@v8
+        if: matrix.base_run
+        with:
+          name: flang+llvm-${{ matrix.base_version }}-${{ matrix.ours }}
+          path: dlbase
+          run-id: ${{ matrix.base_run }}
+          github-token: ${{ github.token }}
+      - name: Unpack the base
+        if: matrix.base_run
+        run: |
+          mkdir -p official && tar -xzf dlbase/*.tar.gz -C official --strip-components=1
+          mkdir -p official/include/flang
+          cp -n official/lib/clang/*/include/ISO_Fortran_binding.h official/include/flang/ || true
       - name: Unpack both compilers
         run: |
           mkdir -p ours official
           major=${VERSION%%.*}
           tar -xzf dl/*.tar.gz -C ours --strip-components=1
-          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION/${{ matrix.official }}.tar.xz" |
+          [ -n "${{ matrix.base_run }}" ] || curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION/${{ matrix.official }}.tar.xz" |
             xz -dc -T0 | tar -xf - -C official --strip-components=1 \
               "${{ matrix.official }}/bin/flang" "${{ matrix.official }}/bin/flang-$major" "${{ matrix.official }}/bin/flang-new" \
               "${{ matrix.official }}/include/flang" "${{ matrix.official }}/lib/clang/$major/lib" "${{ matrix.official }}/lib/clang/$major/include/ISO_Fortran_binding.h"
