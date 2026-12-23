@@ -214,6 +214,11 @@ jobs:
           echo "PATCHES_DIR=$PATCHES_DIR" >> "$GITHUB_ENV"
           echo "PATCHES_SIGNATURE=$PATCHES_SIGNATURE" >> "$GITHUB_ENV"
           echo "PYTHON_FOR_TOOLS=${{ inputs.python_cmd }}" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # clang and cmake read it, also in the nested runtimes build, and
+            # sccache keeps it in its cache key
+            echo "MACOSX_DEPLOYMENT_TARGET=$MACOS_TARGET" >> "$GITHUB_ENV"
+          fi
           echo "TIMINGS_FILE=.timings-${{ inputs.platform_id }}.txt" >> "$GITHUB_ENV"
           echo "SCCACHE_STATS_FILE=sccache-stats-${{ inputs.platform_id }}.txt" >> "$GITHUB_ENV"
           echo "METRICS_FILE=ci-metrics-${{ inputs.platform_id }}.json" >> "$GITHUB_ENV"
@@ -630,6 +635,13 @@ jobs:
           $end = Get-Date
           $duration = [int]($end - $start).TotalSeconds
           "normalize_compiler_bins=$duration" | Out-File -FilePath $env:TIMINGS_FILE -Append
+
+      - name: Check the oldest macOS the binaries run on
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          "${PYTHON_FOR_TOOLS}" scripts/check_macos_target.py \
+            --install-dir install --target "$MACOSX_DEPLOYMENT_TARGET"
 
       - name: Package binaries (Unix)
         if: ${{ inputs.upload_artifact && runner.os != 'Windows' }}
