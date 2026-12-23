@@ -595,9 +595,10 @@ jobs:
           fi
           # 20.x keeps its wasm32 runtime with 64-bit sizes, so it has no modules
           # of its own and no e2e program to run
-          extra=()
-          if [ "$LLVM_MAJOR" -lt 21 ]; then extra+=(--allow-no-target-sizes); fi
-          "${PYTHON_FOR_TOOLS}" scripts/test-wasm32.py --install-dir=./install --build-dir=./build "${extra[@]}"
+          extra=""
+          if [ "$LLVM_MAJOR" -lt 21 ]; then extra=--allow-no-target-sizes; fi
+          # shellcheck disable=SC2086
+          "${PYTHON_FOR_TOOLS}" scripts/test-wasm32.py --install-dir=./install --build-dir=./build $extra
           end="$(date +%s)"
           echo "test_wasm32=$((end-start))" >> "$TIMINGS_FILE"
 

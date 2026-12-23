@@ -1,0 +1,15 @@
+diff --git a/flang/lib/Optimizer/Builder/IntrinsicCall.cpp b/flang/lib/Optimizer/Builder/IntrinsicCall.cpp
+index 4ba906d..888c68b 100644
+--- a/flang/lib/Optimizer/Builder/IntrinsicCall.cpp
++++ b/flang/lib/Optimizer/Builder/IntrinsicCall.cpp
+@@ -4989,7 +4989,9 @@ template <bool isGet, bool isModes>
+ void IntrinsicLibrary::genIeeeGetOrSetModesOrStatus(
+     llvm::ArrayRef<fir::ExtendedValue> args) {
+   assert(args.size() == 1);
+-#ifndef __GLIBC_USE_IEC_60559_BFP_EXT // only use of "#include <cfenv>"
++// The Linux builds use musl's headers, and what they compile links with glibc.
++#if !defined(__GLIBC_USE_IEC_60559_BFP_EXT) && \
++    !defined(__linux__) // only use of "#include <cfenv>"
+   // No definitions of fegetmode, fesetmode
+   llvm::StringRef func = isModes
+                              ? (isGet ? "ieee_get_modes" : "ieee_set_modes")

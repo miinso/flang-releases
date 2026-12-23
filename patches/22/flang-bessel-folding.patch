@@ -1,0 +1,14 @@
+diff --git a/flang/lib/Evaluate/intrinsics-library.cpp b/flang/lib/Evaluate/intrinsics-library.cpp
+index 54726ac..c2e40cc 100644
+--- a/flang/lib/Evaluate/intrinsics-library.cpp
++++ b/flang/lib/Evaluate/intrinsics-library.cpp
+@@ -440,7 +440,8 @@ struct HostRuntimeLibrary<std::complex<double>, LibraryVersion::Libm> {
+ //    clang libc++ (ok in GNU libstdc++). Instead, the Posix libm
+ //    extensions are used when available below.
+ 
+-#if _POSIX_C_SOURCE >= 200112L || _XOPEN_SOURCE >= 600
++// With _GNU_SOURCE, glibc's headers define the first two and musl's do not.
++#if _POSIX_C_SOURCE >= 200112L || _XOPEN_SOURCE >= 600 || defined(_GNU_SOURCE)
+ /// Define libm extensions
+ /// Bessel functions are defined in POSIX.1-2001.
+ 
