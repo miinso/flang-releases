@@ -19,6 +19,21 @@ if [ "$os" = Darwin ]; then
 fi
 
 cat > native.F90 <<'EOF'
+! the same constants in two kinds: a function on the wrong branch, or without its
+! sign, shows up next to the one of double precision
+#define REALS(k) \
+  [log10(real(3, k)), acosh(real(3, k)), asinh(real(-3, k)), atanh(real(-0.5, k)), exp(real([-3.5, 0.25, 9.0], k)), \
+   sinh(real([-1.5, 4.0], k)), cosh(real([-1.5, 4.0], k)), tanh(real([-1.5, 4.0], k)), \
+   gamma(real([-0.25, -0.5, -1.5, -2.5, 4.5], k)), log_gamma(real([-0.5, 0.25, 9.0], k)), \
+   erf(real([-0.75, 2.5], k)), erfc(real([-0.75, 2.5], k)), real([0.75, 3.5], k)**real([-2.25, 5.5], k)]
+#define FAR [(6000.0, 1.0), (0.25, -6000.0), (-100.0, 0.0)]
+#define INVERSES(z) asin(z), acos(z), asinh(z), acosh(z)
+#define POINTS(k) cmplx([1.0, -2.0, 0.5, -0.25, 3.0], [-2.0, 0.5, 1.5, -0.75, 4.0], k)
+#define COMPLEXES(k) \
+  [exp(POINTS(k)), log(POINTS(k)), sqrt(POINTS(k)), sin(POINTS(k)), cos(POINTS(k)), tan(POINTS(k)), \
+   sinh(POINTS(k)), cosh(POINTS(k)), tanh(POINTS(k)), asin(POINTS(k)), acos(POINTS(k)), atan(POINTS(k)), \
+   asinh(POINTS(k)), acosh(POINTS(k)), atanh(POINTS(k)), POINTS(k)**POINTS(k), atan(cmplx([1.0, -0.5], 0.0, k)), \
+   atan(cmplx(0.0, [2.0, -3.0], k)), tanh(cmplx([6000.0, -6000.0], 1.0, k)), INVERSES(cmplx(FAR, kind=k))]
 program native
 #ifdef __linux__
   use, intrinsic :: ieee_exceptions
@@ -27,7 +42,28 @@ program native
   integer :: code, stat, unit
   character(len=80) :: msg
 #ifdef __linux__
-  real, parameter :: j0 = bessel_j0(1.0) ! the compiler asks its own libm
+  ! the compiler computes constants with its own libm
+  real, parameter :: j0 = bessel_j0(1.0)
+  ! 80 bits on x86_64, 128 on arm64
+  integer, parameter :: wide = selected_real_kind(18)
+  real(wide), parameter :: r(6) = [ &
+    log(2._wide), exp(1._wide), 2._wide**0.7_wide, gamma(0.3_wide), erf(0.4_wide), sinh(1._wide)]
+  complex(wide), parameter :: z(3) = [exp((1._wide, 2._wide)), log((3._wide, 4._wide)), sin((1._wide, 2._wide))]
+  real(wide), parameter :: right(12) = [ &
+    0.6931471805599453094172321214581765680755_wide, 2.718281828459045235360287471352662497757_wide, &
+    1.624504792712471045219418765550563302570_wide, 2.991568987687590628312516515904917791113_wide, &
+    0.4283923550466684551036038453201724441219_wide, 1.175201193643801456882381850595600815156_wide, &
+    -1.131204383756813638431255255510794710629_wide, 2.471726672004818927616930893551664532736_wide, &
+    1.609437912434100374600759333226187639526_wide, 0.9272952180016122324285124629224288040571_wide, &
+    3.165778513216168146740734617191905538379_wide, 1.959601041421605897070352049989358278436_wide]
+  real(wide), parameter :: folded(12) = [r, real(z(1)), aimag(z(1)), real(z(2)), aimag(z(2)), real(z(3)), aimag(z(3))]
+  real(wide), parameter :: wide_reals(*) = REALS(wide)
+  real(8), parameter :: double_reals(*) = REALS(8)
+  complex(wide), parameter :: wide_complexes(*) = COMPLEXES(wide)
+  complex(8), parameter :: double_complexes(*) = COMPLEXES(8)
+  integer, parameter :: factorial = int(gamma(6._wide))
+  complex, parameter :: inverses(*) = [INVERSES(FAR)]
+  complex, volatile :: far_points(3) = FAR
   type(ieee_status_type) :: status
   logical :: flag
 #endif
@@ -52,6 +88,22 @@ program native
 
 #ifdef __linux__
   if (abs(j0 - 0.7651977) > 1e-6) error stop 'bessel_j0 is wrong in a constant'
+
+  if (any(abs(folded / right - 1) > 8 * epsilon(right))) then
+    print *, 'errors of wide constants, in units of epsilon:', real(abs(folded / right - 1) / epsilon(right))
+    error stop 'wide constants have too few right digits'
+  end if
+  if (any(abs(wide_reals - double_reals) > 1e-13_8 * abs(double_reals)) .or. &
+      any(abs(wide_complexes - double_complexes) > 1e-13_8 * abs(double_complexes))) then
+    print *, pack([(stat, stat = 1, size(double_reals))], abs(wide_reals - double_reals) > 1e-13_8 * abs(double_reals))
+    print *, pack([(stat, stat = 1, size(double_complexes))], abs(wide_complexes - double_complexes) > 1e-13_8 * abs(double_complexes))
+    error stop 'wide constants are far from the same ones in double precision'
+  end if
+  if (.not. all(abs(inverses - [INVERSES(far_points)]) < 1e-5)) then
+    print *, inverses
+    error stop 'asin of a complex constant, or a relative of it, is far from its value at run time'
+  end if
+  if (factorial /= 120) error stop 'gamma of a whole number is not whole in a wide constant'
 
   ! status and modes go to the C library
   call ieee_set_flag(ieee_overflow, .true.)
