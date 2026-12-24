@@ -1,0 +1,303 @@
+---
+name: Unseen hosts
+
+# throwaway, for a scratch branch. never merge this file.
+# the archives of a full ci run meet rules_fortran here, before anyone publishes them
+#   rules     the steps of its ci.yaml, on the five hosts of that file
+#   no-xcode  a new project on macs that have the command line tools and no xcode
+# before a push: set RULES_REF and the candidates. the job summaries have the checksums
+# of the tested files, and the draft release has to show the same ones
+on:
+  push:
+    branches: [try/unseen-hosts]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # rules_fortran, as a full commit hash: git_override takes nothing else
+  RULES_REF: 82c6572d663c84bb6fcce7df09b5c9705771d9d6
+  MSYS_NO_PATHCONV: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rules:
+    name: ${{ matrix.host.name }} (${{ matrix.candidate.tag }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # run: a green ci-full run with all five archives of that version
+        candidate: &candidates
+          - {tag: v22.1.8, version: 22.1.8, run: '51467326303'}
+        host:
+          - {name: Linux x86_64, os: ubuntu-latest, triple: x86_64-unknown-linux-gnu}
+          - {name: Linux ARM64, os: ubuntu-24.04-arm, triple: aarch64-unknown-linux-gnu}
+          - {name: macOS x86_64, os: macos-15-intel, triple: x86_64-apple-darwin}
+          - {name: macOS ARM64, os: macos-latest, triple: arm64-apple-darwin}
+          - {name: Windows x86_64, os: windows-latest, triple: x86_64-pc-windows-msvc}
+    runs-on: ${{ matrix.host.os }}
+    timeout-minutes: 90
+    env:
+      # the bazel lines are the business of ci.yaml, one is enough for an archive
+      USE_BAZEL_VERSION: 9.x
+      TAG: ${{ matrix.candidate.tag }}
+      VERSION: ${{ matrix.candidate.version }}
+      TRIPLE: ${{ matrix.host.triple }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: miinso/rules_fortran
+          ref: ${{ env.RULES_REF }}
+          path: rules
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: flang+llvm-${{ matrix.candidate.version }}-${{ matrix.host.triple }}
+          path: dist
+          run-id: ${{ matrix.candidate.run }}
+          github-token: ${{ github.token }}
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-version: 1.x
+
+      - name: Check what the archive holds
+        # the rules glob most of this with allow_empty, so a missing file says nothing
+        run: |
+          cd dist
+          archive=$(ls)
+          case "$archive" in
+            *.zip) unzip -Z1 "$archive" ;;
+            *) tar -tzf "$archive" ;;
+          esac > ../contents.txt
+          cd ..
+          top=flang+llvm-$VERSION
+          clang=lib/clang/${VERSION%%.*}
+          want="LICENSE.TXT include/flang/iso_c_binding.mod
+            $clang/include/ISO_Fortran_binding.h
+            $clang/lib/wasm32-unknown-emscripten/libflang_rt.runtime.wasm32.a"
+          case "$TRIPLE" in
+            *linux*)
+              want="$want bin/flang bin/flang-new bin/llvm-ar THIRD-PARTY-NOTICES-musl.txt
+                $clang/lib/$TRIPLE/libflang_rt.runtime.a $clang/lib/$TRIPLE/libclang_rt.builtins.a" ;;
+            *darwin*)
+              want="$want bin/flang bin/flang-new bin/llvm-ar
+                $clang/lib/darwin/libflang_rt.runtime.a $clang/lib/darwin/libclang_rt.osx.a" ;;
+            *windows*)
+              want="$want bin/flang.exe bin/flang-new.exe bin/llvm-ar.exe
+                $clang/lib/windows/clang_rt.builtins-x86_64.lib"
+              for crt in dynamic dynamic_dbg static static_dbg; do
+                want="$want $clang/lib/$TRIPLE/flang_rt.runtime.$crt.lib"
+              done ;;
+          esac
+          # every intrinsic module has a twin for wasm32
+          want="$want $(sed -n "s|^$top/include/flang/\([^/]*\.mod\)$|include/flang/wasm32/\1|p" contents.txt)"
+          bad=0
+          for file in $want; do
+            grep -qxF "$top/$file" contents.txt || { echo "::error::$archive has no $file"; bad=1; }
+          done
+          if grep -v "^$top/" contents.txt; then echo "::error::$archive has files outside of $top"; bad=1; fi
+          echo "looked for $(wc -w <<< "$want") files among $(wc -l < contents.txt) entries"
+          exit "$bad"
+
+      - name: Point the rules at it
+        # bazel takes a file from --distdir when its name and checksum fit, so the
+        # rules need no release to download from
+        run: |
+          sha=$( (sha256sum dist/* 2>/dev/null || shasum -a 256 dist/*) | cut -d' ' -f1)
+          echo "\`$sha\` $(ls dist)" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'common --distdir=%s\n' "${GITHUB_WORKSPACE//\\//}/dist" >> ~/.bazelrc
+          for root in rules rules/e2e/smoke rules/examples; do
+            cat >> "$root/MODULE.bazel" <<EOF
+
+          candidate = use_extension("@rules_fortran//fortran:extensions.bzl", "flang")
+          candidate.version(version = "$TAG", sha256 = {"$TRIPLE": "$sha"})
+          EOF
+          done
+
+      # from here on the steps of ci.yaml. each one runs, whatever the one before said
+      - name: Run unit tests
+        # not the two integration tests: their projects take the default compiler
+        run: cd rules && bazel test //test/... --verbose_failures --test_output=errors
+      - name: Run smoke module
+        if: ${{ !cancelled() }}
+        run: cd rules/e2e/smoke && bazel test //... --verbose_failures --test_output=errors
+      - name: Run smoke module with the other C runtimes
+        # ci.yaml links the fortran runtime for /MD alone. here /MDd, /MT and /MTd
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: |
+          cd rules/e2e/smoke
+          bazel test //... -c dbg --verbose_failures --test_output=errors
+          bazel test //... --features=static_link_msvcrt --verbose_failures --test_output=errors
+          bazel test //... -c dbg --features=static_link_msvcrt --verbose_failures --test_output=errors
+      - name: Run examples
+        if: ${{ !cancelled() }}
+        run: cd rules/examples && bazel test //basic:all //blas:all //interop:all //omp:all //lapack:lu //lapack:chol //lapack:svd //lapack:mixed --verbose_failures --test_output=errors
+      - name: Run wasm32 tests
+        if: ${{ !cancelled() }}
+        run: cd rules/examples && bazel test --config=wasm //wasm:hello_wasm_test //wasm:full_wasm_test //wasm:omp_hello_wasm_test --verbose_failures --test_output=errors
+
+  no-xcode:
+    name: ${{ matrix.host.name }} without Xcode (${{ matrix.candidate.tag }})
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: *candidates
+        host:
+          - {name: macOS 15 x86_64, os: macos-15-intel, triple: x86_64-apple-darwin}
+          - {name: macOS 15 ARM64, os: macos-15, triple: arm64-apple-darwin}
+          - {name: macOS 26 ARM64, os: macos-26, triple: arm64-apple-darwin}
+          # github names this image after its xcode
+          - {name: macOS 27 ARM64, os: xcode-27, triple: arm64-apple-darwin}
+    runs-on: ${{ matrix.host.os }}
+    timeout-minutes: 60
+    env:
+      TAG: ${{ matrix.candidate.tag }}
+      TRIPLE: ${{ matrix.host.triple }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: flang+llvm-${{ matrix.candidate.version }}-${{ matrix.host.triple }}
+          path: dist
+          run-id: ${{ matrix.candidate.run }}
+          github-token: ${{ github.token }}
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-version: 1.x
+
+      - name: Remove Xcode
+        run: |
+          sudo rm -rf /Applications/Xcode*.app
+          sudo xcode-select --switch /Library/Developer/CommandLineTools
+          if xcodebuild -version; then echo "::error::there is still an Xcode"; exit 1; fi
+          sw_vers
+          xcode-select -p
+          xcrun --show-sdk-path
+          xcrun --show-sdk-version
+          xcrun clang --version
+          pkgutil --pkg-info com.apple.pkg.CLTools_Executables
+
+      - name: Make a project
+        # what docs/guide/installation.md says, plus the candidate
+        run: |
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          sha=$(shasum -a 256 "$GITHUB_WORKSPACE"/dist/* | cut -d' ' -f1)
+          echo "common --distdir=$GITHUB_WORKSPACE/dist" > .bazelrc
+          cat > MODULE.bazel <<EOF
+          bazel_dep(name = "rules_cc", version = "0.2.30")
+          bazel_dep(name = "rules_fortran")
+          git_override(
+              module_name = "rules_fortran",
+              remote = "https://github.com/miinso/rules_fortran.git",
+              commit = "$RULES_REF",
+          )
+
+          flang = use_extension("@rules_fortran//fortran:extensions.bzl", "flang")
+          flang.version(version = "$TAG", sha256 = {"$TRIPLE": "$sha"})
+          EOF
+          cat > BUILD.bazel <<'EOF'
+          load("@rules_cc//cc:cc_library.bzl", "cc_library")
+          load("@rules_cc//cc:cc_test.bzl", "cc_test")
+          load("@rules_fortran//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
+
+          fortran_binary(name = "hello", srcs = ["hello.f90"])
+
+          # the first source needs the module of the second one
+          fortran_test(name = "two_sources", srcs = ["area.f90", "kinds.f90"])
+
+          cc_library(name = "twice", srcs = ["twice.c"])
+          fortran_binary(name = "calls_c", srcs = ["calls_c.f90"], deps = [":twice"])
+
+          fortran_library(name = "greet", srcs = ["greet.f90"])
+          cc_test(name = "calls_fortran", srcs = ["calls_fortran.cc"], deps = [":greet"])
+          EOF
+          cat > hello.f90 <<'EOF'
+          program hello
+            print *, 'hello'
+          end program
+          EOF
+          cat > kinds.f90 <<'EOF'
+          module kinds
+            integer, parameter :: wp = kind(1.0d0)
+          end module
+          EOF
+          cat > area.f90 <<'EOF'
+          program area
+            use kinds, only: wp
+            real(wp) :: side = 1.5_wp
+            if (side**2 /= 2.25_wp) error stop 'the area is not 2.25'
+            print *, 'area', side**2
+          end program
+          EOF
+          cat > twice.c <<'EOF'
+          int twice(int n) { return 2 * n; }
+          EOF
+          cat > calls_c.f90 <<'EOF'
+          program calls_c
+            use, intrinsic :: iso_c_binding, only: c_int
+            interface
+              integer(c_int) function twice(n) bind(c)
+                import :: c_int
+                integer(c_int), value :: n
+              end function
+            end interface
+            if (twice(21) /= 42) error stop 'twice(21) is not 42'
+            print *, 'twice', twice(21)
+          end program
+          EOF
+          cat > greet.f90 <<'EOF'
+          subroutine greet(n) bind(c)
+            use, intrinsic :: iso_c_binding, only: c_int
+            integer(c_int), value :: n
+            print *, 'fortran got', n
+          end subroutine
+          EOF
+          cat > calls_fortran.cc <<'EOF'
+          #include <iostream>
+          extern "C" void greet(int n);
+          int main() {
+            std::cout << "c++ calls" << std::endl;
+            greet(42);
+          }
+          EOF
+
+      - name: Build, run and test it with each Bazel
+        run: |
+          cd "$RUNNER_TEMP/app"
+          newer() { grep -c 'built for newer' "$1" || true; }
+          {
+            echo '| Bazel | result | oldest macOS of the program | "built for newer" | the same with --macos_minimum_os=11.0 |'
+            echo '|---|---|---|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          bad=0
+          # 10.* takes the release candidates too, as in ci.yaml
+          for line in 8.x 9.x '10.*'; do
+            export USE_BAZEL_VERSION="$line"
+            log=$RUNNER_TEMP/bazel-${line%%.*}
+            # an output base of its own, so every version starts from nothing
+            b() { bazel --output_base="$RUNNER_TEMP/out-${line%%.*}" "$@"; }
+            result=ok
+            { b build //... --verbose_failures && b run //:hello && b run //:calls_c &&
+              b test //... --test_output=all; } 2>&1 | tee "$log.txt" || result=FAILED
+            oldest=$(otool -l bazel-bin/hello | awk '/LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX/ {on = 1}
+              on && ($1 == "minos" || $1 == "version") {print $2; exit}' || true)
+            # the archive says macos 11, so a program for macos 11 links without a warning
+            b build //... --macos_minimum_os=11.0 2>&1 | tee "$log-11.txt" || result=FAILED
+            echo "| $line | $result | $oldest | $(newer "$log.txt") | $(newer "$log-11.txt") |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::group::warnings with $line"
+            grep -ih 'warning:' "$log.txt" "$log-11.txt" | sort | uniq -c | sort -rn | head -40 || true
+            echo "::endgroup::"
+            # says why bazel found no xcode, and nothing on a mac that has one
+            tail -n 2 "$RUNNER_TEMP/out-${line%%.*}"/external/*local_config_xcode/BUILD || true
+            if [ "$result" != ok ]; then bad=1; fi
+            if [ "$(newer "$log-11.txt")" != 0 ]; then echo "::error::$line: the archive needs a newer macOS than 11"; bad=1; fi
+            b shutdown
+          done
+          exit "$bad"
