@@ -18,6 +18,12 @@ if [ "$os" = Darwin ]; then
   export SDKROOT
 fi
 
+# C long, which c_long has to match
+case "$os" in
+  Linux | Darwin) long=8 ;;
+  *) long=4 ;;
+esac
+
 cat > native.F90 <<'EOF'
 ! the same constants in two kinds: a function on the wrong branch, or without its
 ! sign, shows up next to the one of double precision
@@ -35,12 +41,14 @@ cat > native.F90 <<'EOF'
    asinh(POINTS(k)), acosh(POINTS(k)), atanh(POINTS(k)), POINTS(k)**POINTS(k), atan(cmplx([1.0, -0.5], 0.0, k)), \
    atan(cmplx(0.0, [2.0, -3.0], k)), tanh(cmplx([6000.0, -6000.0], 1.0, k)), INVERSES(cmplx(FAR, kind=k))]
 program native
+  use, intrinsic :: iso_c_binding, only: c_long, c_sizeof
 #ifdef __linux__
   use, intrinsic :: ieee_exceptions
 #endif
   implicit none
   integer :: code, stat, unit
   character(len=80) :: msg
+  real(8), volatile :: x
 #ifdef __linux__
   ! the compiler computes constants with its own libm
   real, parameter :: j0 = bessel_j0(1.0)
@@ -81,6 +89,27 @@ program native
   if (stat == 0 .or. msg == ' ') error stop 'open gives no message for a missing file'
   print *, 'iomsg: ', trim(msg)
 
+  ! a log that a second open continues keeps its first lines
+  open (newunit=unit, file='log.txt', status='replace')
+  write (unit, '(a)') 'first'
+  close (unit)
+  open (newunit=unit, file='log.txt', position='append')
+  write (unit, '(a)') 'second'
+  close (unit)
+  open (newunit=unit, file='log.txt', status='old')
+  read (unit, '(a)', iostat=stat) msg
+  if (stat /= 0 .or. msg /= 'first') error stop "position='append' writes over the file"
+  read (unit, '(a)', iostat=stat) msg
+  if (stat /= 0 .or. msg /= 'second') error stop "position='append' loses its line"
+  close (unit)
+
+  ! C long is too short for these on windows and on wasm32
+  x = -5.2d0
+  if (nint(x, 8) /= -5_8) error stop 'nint is wrong for a negative number'
+  x = 3000000000.6d0
+  if (nint(x, 8) /= 3000000001_8) error stop 'nint is wrong beyond 32 bits'
+  if (c_sizeof(0_c_long) /= LONG_BYTES) error stop 'c_long has another size than the long of C'
+
   msg = ' '
   call fdate(msg)
   if (msg == ' ') error stop 'fdate gives no date'
@@ -117,8 +146,49 @@ program native
   print *, 'native program: ok'
 end program
 EOF
-"$flang" native.F90 -o native
+"$flang" "-DLONG_BYTES=$long" native.F90 -o native
 ./native
+
+if [ "$os" != Darwin ]; then
+  # an internal procedure that reads a variable of its host, as an argument. the
+  # caller sits in a file of its own, so nothing gets inlined. macos stops such a
+  # program, with the compiler of llvm too
+  cat > sums.f90 <<'EOF'
+module sums
+contains
+  integer function total(f, n)
+    interface
+      integer function f(k)
+        integer, intent(in) :: k
+      end function
+    end interface
+    integer, intent(in) :: n
+    integer :: k
+    total = 0
+    do k = 1, n
+      total = total + f(k)
+    end do
+  end function
+end module
+EOF
+  cat > host.f90 <<'EOF'
+program host
+  use sums
+  implicit none
+  integer, volatile :: factor
+  factor = 3
+  if (total(scaled, 4) /= 30) error stop 'an internal procedure as an argument reads a wrong value'
+  print *, 'internal procedure as an argument: ok'
+contains
+  integer function scaled(k)
+    integer, intent(in) :: k
+    scaled = factor * k
+  end function
+end program
+EOF
+  "$flang" sums.f90 host.f90 -o host
+  ./host
+fi
 
 # C code that takes fortran arrays needs our header. gcc has one of the same name
 # for gfortran's arrays, and takes it without a word when ours is missing

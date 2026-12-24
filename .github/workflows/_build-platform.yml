@@ -315,36 +315,14 @@ jobs:
           git clone --depth=1 --branch "$LLVM_FORK_REF" "$repo_url" llvm-project
 
       - name: Apply patches
+        # a cached tree has them already, its key holds their checksum
+        if: steps.cache-llvm.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          patches_dir="${{ inputs.patches_dir }}"
-          if [ -z "$patches_dir" ]; then
-            llvm_major="${LLVM_VERSION%%.*}"
-            patches_dir="patches/${llvm_major}"
-          fi
-
-          required_patch_files=()
-          for f in "${GITHUB_WORKSPACE}/${patches_dir}"/*.patch; do
-            [ -f "$f" ] && required_patch_files+=("$f")
-          done
-
-          for patch_file in "${required_patch_files[@]}"; do
-            if [ ! -f "$patch_file" ]; then
-              echo "::error::Missing required patch file: $patch_file"
-              exit 1
-            fi
-
-            patch_name="$(basename "$patch_file")"
-            if git -C llvm-project apply --check "$patch_file"; then
-              echo "Applying $patch_name"
-              git -C llvm-project apply "$patch_file"
-            elif git -C llvm-project apply --reverse --check "$patch_file"; then
-              echo "$patch_name already applied"
-            else
-              echo "::error::Required patch '$patch_name' is neither applicable nor already applied."
-              exit 1
-            fi
+          for patch_file in "${GITHUB_WORKSPACE}/${PATCHES_DIR}"/*.patch; do
+            echo "Applying $(basename "$patch_file")"
+            git -C llvm-project apply "$patch_file"
           done
 
       - name: Adjust CMake presets for LLVM major
