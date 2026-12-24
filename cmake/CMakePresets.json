@@ -248,7 +248,7 @@
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_C_FLAGS": "-Xclang -fno-pch-timestamp -w",
         "CMAKE_CXX_FLAGS": "-Xclang -fno-pch-timestamp -w",
-        "CMAKE_EXE_LINKER_FLAGS": "-static",
+        "CMAKE_EXE_LINKER_FLAGS": "-static /usr/local/lib/libconstants.a",
         "CMAKE_BUILD_WITH_INSTALL_RPATH": "ON",
 
         "LLVM_ENABLE_RUNTIMES": "compiler-rt;flang-rt;openmp;libcxx;libcxxabi;libunwind",

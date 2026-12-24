@@ -146,4 +146,4 @@ EMSDK is selected automatically from `emsdk-llvm-map.json` based on build LLVM m
 The build scripts, workflows, and Dockerfiles in this repository are licensed under [Apache-2.0](LICENSE).
 
 - `patches/` contains diffs of [llvm-project](https://github.com/llvm/llvm-project) source and is accordingly under Apache-2.0 WITH LLVM-exception.
-- Release archives contain binaries built from llvm-project and bundle LLVM's `LICENSE.TXT`. Linux archives are statically linked against musl libc and bundle its MIT notice as `THIRD-PARTY-NOTICES-musl.txt`.
+- Release archives contain binaries built from llvm-project and bundle LLVM's `LICENSE.TXT`. Linux archives are statically linked against musl libc and the long double functions of [OpenLibm](https://github.com/JuliaMath/openlibm), and bundle their notices as `THIRD-PARTY-NOTICES-musl.txt` and `THIRD-PARTY-NOTICES-openlibm.md`.
