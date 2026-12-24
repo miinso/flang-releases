@@ -14,7 +14,7 @@
 
 macOS builds run on macOS 11 and later.
 
-Linux builds are compiled on Alpine (musl libc), producing portable binaries that work on any Linux distribution regardless of glibc version.
+The Linux compiler is a static musl program and runs on any Linux distribution. The Fortran runtime next to it is built against glibc, so programs link with glibc 2.17 or newer, not with musl.
 
 Each release includes `libflang_rt.runtime.wasm32.a` for cross-compiling Fortran to WebAssembly.
 
