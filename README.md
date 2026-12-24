@@ -12,6 +12,8 @@
 | arm64-apple-darwin        | macOS ARM64    |
 | x86_64-pc-windows-msvc    | Windows x86_64 |
 
+macOS builds run on macOS 11 and later.
+
 Linux builds are compiled on Alpine (musl libc), producing portable binaries that work on any Linux distribution regardless of glibc version.
 
 Each release includes `libflang_rt.runtime.wasm32.a` for cross-compiling Fortran to WebAssembly.
