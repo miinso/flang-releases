@@ -36,13 +36,16 @@ jobs:
       matrix:
         # run: a green ci-full run with all five archives of that version
         candidate: &candidates
-          - {tag: v22.1.8, version: 22.1.8, run: '51467326303'}
+          - {tag: v21.1.8.bcr.1, version: 21.1.8, run: '51475080727'}
         host:
           - {name: Linux x86_64, os: ubuntu-latest, triple: x86_64-unknown-linux-gnu}
           - {name: Linux ARM64, os: ubuntu-24.04-arm, triple: aarch64-unknown-linux-gnu}
           - {name: macOS x86_64, os: macos-15-intel, triple: x86_64-apple-darwin}
           - {name: macOS ARM64, os: macos-latest, triple: arm64-apple-darwin}
           - {name: Windows x86_64, os: windows-latest, triple: x86_64-pc-windows-msvc}
+        include:
+          - candidate: {tag: v22.1.8, version: 22.1.8, run: '51467326303'}
+            host: {name: Windows x86_64, os: windows-latest, triple: x86_64-pc-windows-msvc}
     runs-on: ${{ matrix.host.os }}
     timeout-minutes: 90
     env:
@@ -74,7 +77,8 @@ jobs:
           cd dist
           archive=$(ls)
           case "$archive" in
-            *.zip) unzip -Z1 "$archive" ;;
+            # git bash on the runner has no unzip
+            *.zip) python -c 'import sys, zipfile; sys.stdout.reconfigure(newline=""); [print(n) for n in zipfile.ZipFile(sys.argv[1]).namelist()]' "$archive" ;;
             *) tar -tzf "$archive" ;;
           esac > ../contents.txt
           cd ..
@@ -108,6 +112,7 @@ jobs:
           exit "$bad"
 
       - name: Point the rules at it
+        if: ${{ !cancelled() }}
         # bazel takes a file from --distdir when its name and checksum fit, so the
         # rules need no release to download from
         run: |
@@ -124,6 +129,7 @@ jobs:
 
       # from here on the steps of ci.yaml. each one runs, whatever the one before said
       - name: Run unit tests
+        if: ${{ !cancelled() }}
         # not the two integration tests: their projects take the default compiler
         run: cd rules && bazel test //test/... --verbose_failures --test_output=errors
       - name: Run smoke module
