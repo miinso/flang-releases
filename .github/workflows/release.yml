@@ -10,11 +10,11 @@ on:
         default: false
         type: boolean
       source_run_id:
-        description: 'Existing ci-full run id to consume artifacts from (used when rebuild=false)'
+        description: 'Which ci-full run of this commit to take the archives from (used when rebuild=false). Empty -> the newest'
         required: false
         default: ''
       tag:
-        description: 'Tag name to release (e.g. v21.1.3). Empty -> auto'
+        description: 'Tag name to release (e.g. v21.1.8.bcr.1 for a second build). Empty -> v<version>'
         required: false
         default: ''
       version:
@@ -49,6 +49,7 @@ jobs:
       rebuild: ${{ steps.resolve.outputs.rebuild }}
       version: ${{ steps.resolve.outputs.version }}
       tag_name: ${{ steps.resolve.outputs.tag_name }}
+      title: ${{ steps.resolve.outputs.title }}
       source_run_id: ${{ steps.resolve.outputs.source_run_id }}
       build_run_id: ${{ steps.resolve.outputs.build_run_id }}
       draft: ${{ steps.resolve.outputs.draft }}
@@ -106,6 +107,12 @@ jobs:
           else
             TAG_NAME="v${VERSION}"
           fi
+          # the upload would write over the files of that release. drafts are not in this list
+          PUBLIC="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -qxF "$TAG_NAME" <<< "$PUBLIC"; then
+            echo "::error::${TAG_NAME} is public already. Give this build a tag of its own: v${VERSION}.bcr.<next number>."
+            exit 1
+          fi
 
           DRAFT="false"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.draft }}" = "true" ]; then
@@ -125,10 +132,24 @@ jobs:
             if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.source_run_id }}" ]; then
               SOURCE_RUN_ID="${{ inputs.source_run_id }}"
             else
-              SOURCE_RUN_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-full.yml/runs?per_page=100&status=completed" --jq '.workflow_runs[] | select(.head_sha=="'"${GITHUB_SHA}"'" and .conclusion=="success") | .id' | head -n1 || true)"
+              # the newest one with archives of this version: ci-full can build others
+              RUNS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-full.yml/runs?per_page=100&status=success&head_sha=${GITHUB_SHA}" --jq '.workflow_runs[].id')"
+              for RUN in $RUNS; do
+                NAMES="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/artifacts?per_page=100" --jq '.artifacts[].name')"
+                if grep -qxF "flang+llvm-${VERSION}-x86_64-unknown-linux-gnu" <<< "$NAMES"; then
+                  SOURCE_RUN_ID="$RUN"
+                  break
+                fi
+              done
             fi
             if [ -z "$SOURCE_RUN_ID" ]; then
-              echo "::error::No successful ci-full run found for commit ${GITHUB_SHA}. Provide source_run_id or run ci-full first."
+              echo "::error::No successful ci-full run of commit ${GITHUB_SHA} has archives of ${VERSION}. Run ci-full on it first."
+              exit 1
+            fi
+            # the tag goes on this commit, so the archives have to come from it too
+            RUN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq .head_sha)"
+            if [ "$RUN_SHA" != "$GITHUB_SHA" ]; then
+              echo "::error::Run ${SOURCE_RUN_ID} built ${RUN_SHA}, and this release tags ${GITHUB_SHA}. Start the release from a branch whose head is ${RUN_SHA}."
               exit 1
             fi
             BUILD_RUN_ID="$SOURCE_RUN_ID"
@@ -140,6 +161,8 @@ jobs:
           echo "rebuild=$REBUILD" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          # from the tag: a second build has the same llvm version
+          echo "title=flang+llvm-${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
           echo "build_run_id=$BUILD_RUN_ID" >> "$GITHUB_OUTPUT"
           echo "draft=$DRAFT" >> "$GITHUB_OUTPUT"
@@ -358,7 +381,9 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.resolve.outputs.tag_name }}
-          name: flang+llvm-${{ needs.resolve.outputs.version }}
+          # without it the tag of a draft lands on the head of master at publish time
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.resolve.outputs.title }}
           draft: ${{ needs.resolve.outputs.draft == 'true' }}
           prerelease: false
           files: |
