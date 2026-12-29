@@ -458,6 +458,8 @@ TEST(Complex, PointsWithoutAPlainResult) {
     EXPECT_EQ(__real__ cexpl(Complex(30000, 2)), -inf);
     EXPECT_EQ(__imag__ cexpl(Complex(30000, 2)), inf);
     EXPECT_EQ(__real__ cexpl(Complex(-30000, 2)), 0);
+    EXPECT_EQ(__real__ cexpl(Complex(1e4000L, 2)), -inf);
+    EXPECT_EQ(__real__ cexpl(Complex(-1e4000L, 2)), 0);
     // the sign of these is open
     EXPECT_TRUE(std::isinf(__real__ csinhl(Complex(inf, inf))));
     EXPECT_TRUE(std::isinf(__real__ csinhl(Complex(-inf, NAN))));
