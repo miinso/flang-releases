@@ -27,15 +27,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download 51475080727 -R "$GITHUB_REPOSITORY" -n "flang+llvm-21.1.8-${{ matrix.triple }}" -D in
-          mkdir flang out && tar -xzf in/*.tar.gz -C flang
-          f=$(find flang -name 'flang*' -path '*bin*' | sort | head -1); echo "$f"; ls "$(dirname "$f")"
+          mkdir ar res; tar -xzf in/*.tar.gz -C ar
+          f=$(find ar -name 'flang*' -path '*bin*' | sort | head -1); echo "$f"; ls "$(dirname "$f")"
           F="$PWD/$f"; "$F" --version
           export F
-          ls hosts | sed 's/.f90//' | xargs -P 4 -I{} sh -c '"$F" -fc1 -fdebug-unparse hosts/{}.f90 > out/{}.txt 2>&1 || true'
-          grep -L 'No such file' out/*.txt | wc -l
-          grep -q 'PARAMETER' out/r_exp_8.txt
-          head -3 out/r_exp_10.txt out/r_exp_16.txt out/r_exp_8.txt | cut -c1-200
+          ls hosts | sed 's/.f90//' | xargs -P 4 -I{} sh -c '"$F" -fc1 -fdebug-unparse hosts/{}.f90 > res/{}.txt 2>&1 || true'
+          grep -L 'No such file' res/*.txt | wc -l
+          grep -q 'PARAMETER' res/r_exp_8.txt
+          head -3 res/r_exp_10.txt res/r_exp_16.txt res/r_exp_8.txt | cut -c1-200
       - uses: actions/upload-artifact@v7
         with:
           name: out-${{ matrix.triple }}
-          path: out
+          path: res
