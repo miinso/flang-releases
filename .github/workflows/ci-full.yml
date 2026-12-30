@@ -6,13 +6,45 @@ on:
   # schedule:
   #   - cron: '0 1 * * 2,5'
   workflow_dispatch:
+  # auto-merge starts the build of a pull request, and github merges once the job
+  # "full build" passes. a commit that comes later needs auto-merge off and on again
+  pull_request:
+    types: [auto_merge_enabled]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      archive: ${{ steps.files.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # by hand it always builds
+          if [ -z "$NUMBER" ]; then echo "archive=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # a renamed file counts under both names
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          cat files.txt
+          python3 scripts/needs_build.py < files.txt | tee -a "$GITHUB_OUTPUT"
+
   build-windows-x86_64:
+    needs: changes
+    if: needs.changes.outputs.archive == 'true'
     uses: ./.github/workflows/_build-platform.yml
     secrets: inherit
     with:
@@ -32,6 +64,8 @@ jobs:
       timeout_minutes: 420
 
   build-linux-x86_64:
+    needs: changes
+    if: needs.changes.outputs.archive == 'true'
     uses: ./.github/workflows/_build-platform.yml
     secrets: inherit
     with:
@@ -51,6 +85,8 @@ jobs:
       timeout_minutes: 480
 
   build-linux-arm64:
+    needs: changes
+    if: needs.changes.outputs.archive == 'true'
     uses: ./.github/workflows/_build-platform.yml
     secrets: inherit
     with:
@@ -70,6 +106,8 @@ jobs:
       timeout_minutes: 480
 
   build-macos-x86_64:
+    needs: changes
+    if: needs.changes.outputs.archive == 'true'
     uses: ./.github/workflows/_build-platform.yml
     secrets: inherit
     with:
@@ -89,6 +127,8 @@ jobs:
       timeout_minutes: 420
 
   build-macos-arm64:
+    needs: changes
+    if: needs.changes.outputs.archive == 'true'
     uses: ./.github/workflows/_build-platform.yml
     secrets: inherit
     with:
@@ -106,3 +146,23 @@ jobs:
       install_linux_deps: false
       python_cmd: python3
       timeout_minutes: 420
+
+  full-build:
+    # the check that master asks for. it runs in any case: github takes a skipped
+    # check for one that passed
+    name: full build
+    needs: [changes, build-windows-x86_64, build-linux-x86_64, build-linux-arm64, build-macos-x86_64, build-macos-arm64]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          ARCHIVE: ${{ needs.changes.outputs.archive }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "archive: $ARCHIVE, results: $RESULTS"
+          case "$ARCHIVE" in
+            true) [ "$RESULTS" = "success success success success success success" ] ;;
+            false) [ "$RESULTS" = "success skipped skipped skipped skipped skipped" ] ;;
+            *) exit 1 ;;
+          esac

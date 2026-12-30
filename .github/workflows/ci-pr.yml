@@ -2,7 +2,7 @@
 name: CI PR
 
 # what a pull request can check without a build of llvm. ci-full.yml builds and
-# tests the five platforms, start it by hand before a merge that changes an archive
+# tests the five platforms, once auto-merge is on
 on:
   push:
     branches: [master]

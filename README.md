@@ -95,7 +95,7 @@ Fortran remains widely used in numerical computing, scientific simulation, and o
 ### CI Topology
 
 - `ci-pr.yml`: runs on every pull request. It tests the scripts and the functions behind constants, and applies each patch to its LLVM, all without a build
-- `ci-full.yml`: full 5-platform builds (scheduled Tue/Fri 01:00 UTC + manual)
+- `ci-full.yml`: full 5-platform builds. Starts when a pull request gets auto-merge, and by hand. Without a change to an archive it builds nothing
 - `release.yml`: release-only workflow, consumes artifacts from `ci-full` run or rebuilds
 
 `release.yml` workflow_dispatch inputs:
