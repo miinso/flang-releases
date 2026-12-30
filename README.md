@@ -94,7 +94,7 @@ Fortran remains widely used in numerical computing, scientific simulation, and o
 
 ### CI Topology
 
-- `ci-pr.yml`: lightweight PR validation (Linux x86_64, preset `linux-x86_64`, wasm32 e2e)
+- `ci-pr.yml`: runs on every pull request. It tests the scripts and the functions behind constants, and applies each patch to its LLVM, all without a build
 - `ci-full.yml`: full 5-platform builds (scheduled Tue/Fri 01:00 UTC + manual)
 - `release.yml`: release-only workflow, consumes artifacts from `ci-full` run or rebuilds
 
@@ -112,6 +112,12 @@ When `rebuild=false`, `release.yml` downloads artifacts from an existing success
 When `rebuild=true`, `release.yml` builds from `llvm_fork_repo`/`llvm_fork_ref` (input override or `versions.env`/auto defaults).
 
 All build jobs use `.github/workflows/_build-platform.yml`.
+
+They run the programs of `test/native`, one for each behaviour. An unpacked archive passes the same test with `lit`, which is a part of LLVM and a package of pip:
+
+```bash
+lit -v test/native --param install=<unpacked archive>
+```
 
 ### LLVM Source Policy
 
