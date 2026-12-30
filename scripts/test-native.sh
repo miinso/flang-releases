@@ -138,6 +138,43 @@ EOF
   ./host
 fi
 
+if [ "$os" = Darwin ]; then
+  # the C++ library of macos loses digits of these four, and the compiler took
+  # constants from it. a program at run time asks the C library
+  cat > inverses.f90 <<'EOF'
+program inverses
+  implicit none
+  integer, parameter :: r8 = kind(0d0)
+  integer, parameter :: wide = merge(selected_real_kind(18), r8, selected_real_kind(18) > 0) ! 80 bits on x86_64
+  complex, parameter :: z(2) = [(-4655.328125, 3014.640625), (-6e5, 1.0)]
+  complex, parameter :: single(8) = [asin(z), acos(z), asinh(z), acosh(z)]
+  complex(r8), parameter :: zd(2) = cmplx(z, kind=r8)
+  complex(r8), parameter :: double(8) = [asin(zd), acos(zd), asinh(zd), acosh(zd)]
+  complex(wide), parameter :: zw(2) = cmplx(z, kind=wide)
+  complex(wide), parameter :: long(8) = [asin(zw), acos(zw), asinh(zw), acosh(zw)]
+  complex(r8), volatile :: x(2)
+  complex(r8) :: right(8)
+  x = zd
+  right = [asin(x), acos(x), asinh(x), acosh(x)]
+  if (.not. all(abs(single - right) < 2e-6_r8 * abs(right))) then
+    print *, single
+    error stop 'asin of a complex constant, or a relative of it, is wrong in single precision'
+  end if
+  if (.not. all(abs(double - right) < 4e-15_r8 * abs(right))) then
+    print *, double
+    error stop 'asin of a complex constant, or a relative of it, is wrong in double precision'
+  end if
+  if (.not. all(abs(cmplx(long, kind=r8) - right) < 4e-15_r8 * abs(right))) then
+    print *, long
+    error stop 'asin of a complex constant, or a relative of it, is wrong in the widest precision'
+  end if
+  print *, 'asin of complex constants: ok'
+end program
+EOF
+  "$flang" inverses.f90 -o inverses
+  ./inverses
+fi
+
 # C code that takes fortran arrays needs our header. gcc has one of the same name
 # for gfortran's arrays, and takes it without a word when ours is missing
 cp "$root"/lib/clang/*/include/ISO_Fortran_binding.h .

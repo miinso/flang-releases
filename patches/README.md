@@ -13,6 +13,7 @@ Each folder holds our changes to one LLVM line. CI applies them in the order of 
 | `flang-rt-scalar-source-descriptor.patch` | `allocate(array, source=scalar)` of a derived type reads a descriptor that is cut short | fixed in LLVM 22 |
 | `main-argc-c-int.patch` | `-fdefault-integer-8` gives `main` an `argc` of 64 bits | nothing yet |
 | `flang-rt-fdate.patch` | macOS: `fdate` ends the program | nothing yet |
+| `flang-complex-inverses.patch` | macOS: `asin`, `acos`, `asinh` and `acosh` of a complex constant lose half of their digits, and can end in an infinity | [#99677](https://github.com/llvm/llvm-project/pull/99677) for libc++, open |
 | `flang-bessel-folding.patch`, `flang-ieee-status.patch` | Linux: Bessel functions in constants, `ieee_get_status` and three others do not compile, because we build with musl's headers | does not hit a glibc build |
 
 A patch goes when the LLVM version of its folder has the fix.
