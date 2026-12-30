@@ -523,7 +523,7 @@ jobs:
           # 20.x has none of the fixes this looks for
           if [ "$LLVM_MAJOR" -lt 21 ]; then exit 0; fi
           start="$(date +%s)"
-          bash scripts/test-native.sh install
+          "${PYTHON_FOR_TOOLS}" llvm-project/llvm/utils/lit/lit.py -v test/native --param install=install
           end="$(date +%s)"
           echo "test_native=$((end-start))" >> "$TIMINGS_FILE"
 

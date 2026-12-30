@@ -1,52 +1,44 @@
 ---
-name: CI PR (lightweight)
+name: CI PR
 
-# TODO: re-enable push/pr triggers once 20.x wasm32 patch is verified
+# what a pull request can check without a build of llvm. ci-full.yml builds and
+# tests the five platforms, start it by hand before a merge that changes an archive
 on:
-  # push:
-  #   branches: [master]
-  #   paths:
-  #     - '.github/workflows/**'
-  #     - 'cmake/**'
-  #     - 'versions.env'
-  #     - 'versions-matrix.json'
-  #     - 'emsdk-llvm-map.json'
-  #     - 'scripts/**'
-  #     - 'Makefile.wasm32'
-  #     - 'patches/**'
-  # pull_request:
-  #   branches: [master]
-  #   paths:
-  #     - '.github/workflows/**'
-  #     - 'cmake/**'
-  #     - 'versions.env'
-  #     - 'versions-matrix.json'
-  #     - 'emsdk-llvm-map.json'
-  #     - 'scripts/**'
-  #     - 'Makefile.wasm32'
-  #     - 'patches/**'
+  push:
+    branches: [master]
+  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  linux-pr-smoke:
-    uses: ./.github/workflows/_build-platform.yml
-    secrets: inherit
-    with:
-      platform_id: linux-x86_64-pr
-      runner: ubuntu-latest
-      target_triple: x86_64-unknown-linux-gnu
-      cmake_preset: linux-x86_64
-      emsdk_host: linux
-      emsdk_archive: wasm-binaries.tar.xz
-      artifact_format: tar.gz
-      upload_artifact: false
-      use_docker: false
-      needs_msvc: false
-      enable_cross_os_llvm_cache: false
-      install_linux_deps: true
-      python_cmd: python3
-      timeout_minutes: 300
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -v -s test/unit -p '*_test.py'
+
+  patches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-patches.sh
+
+  constants:
+    # the image of the linux builds. it tests the functions of its constants/ folder
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --progress=plain -f docker/llvm-musl-builder/Dockerfile .

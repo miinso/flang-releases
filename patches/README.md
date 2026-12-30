@@ -22,6 +22,7 @@ A patch goes when the LLVM version of its folder has the fix.
 
 - macOS: the crash with internal procedures of the table above. The official compiler has it too.
 - Windows: `close(unit, status='delete')` leaves the file.
+- Windows: `asin` of a complex number loses its imaginary part at run time when the number is real and beyond 1 or -1. `asinh` loses the real part on the imaginary axis. The C library of Microsoft does it, and constants are right.
 - Windows: `date_and_time` gives blanks, "not available" in the words of the standard. LLVM 23 fills them in.
 - wasm32: a loop over `integer(8)` numbers beyond 32 bits runs with wrong numbers.
 - wasm32: the compiler stops when a program passes an internal procedure that reads a variable of its host.
