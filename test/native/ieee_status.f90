@@ -1,5 +1,5 @@
-! the compiler has no ieee_get_status for windows, and says so
-! UNSUPPORTED: windows
+! flang has ieee_get_status with glibc only. elsewhere it stops, and says so
+! REQUIRES: linux
 ! RUN: %flang %s -o %t.exe && %t.exe
 
 ! Scenario: ieee_set_status brings the flags back
