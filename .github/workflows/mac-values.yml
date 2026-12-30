@@ -1,0 +1,40 @@
+---
+name: Mac values
+
+# throwaway, for a scratch branch. never merge this file.
+# folds the constants of try/mac-constants with the patched mac compilers
+on:
+  push:
+    branches: [try/macs]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  values:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, triple: arm64-apple-darwin}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: try/mac-constants
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52694780333 -R "$GITHUB_REPOSITORY" -n "flang+llvm-21.1.8-${{ matrix.triple }}" -D ar
+          mkdir new res && tar -xzf ar/*.tar.gz -C new --strip-components=1
+          ls hosts | sed 's/.f90//' | xargs -P 4 -I{} sh -c 'new/bin/flang -fc1 -pedantic -fdebug-unparse hosts/{}.f90 > res/{}.txt 2> res/{}.err || true; cat res/{}.err >> res/{}.txt'
+          ls res/*.txt | wc -l; grep -h 'warning:' res/*.err | sed 's/.*warning: //' | sort | uniq -c | sort -rn | head -20
+          export SDKROOT="$(xcrun --show-sdk-path)"
+          printf 'program p\n real(selected_real_kind(18)), volatile :: x\n x = 1.3\n print *, sqrt(x), log(x), x**x\nend program\n' > w.f90
+          new/bin/flang w.f90 -o w 2>&1 | grep -E 'error|Undefined|_Fortran' | head; ./w || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: values-${{ matrix.triple }}
+          path: res
