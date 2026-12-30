@@ -1,0 +1,37 @@
+diff --git a/flang/lib/Evaluate/intrinsics-library.cpp b/flang/lib/Evaluate/intrinsics-library.cpp
+index 9820aa3..a861b5b 100644
+--- a/flang/lib/Evaluate/intrinsics-library.cpp
++++ b/flang/lib/Evaluate/intrinsics-library.cpp
+@@ -290,14 +290,28 @@ static std::complex<HostT> StdPowF2B(
+   return std::pow(x, y);
+ }
+ 
++#ifdef _LIBCPP_VERSION
++// libc++ takes these four from textbook formulas, which lose half of the digits
++// and end in an infinity. A program asks the C library, and so do constants.
++#define LIBM(T, F, CNAME) \
++  inline std::complex<T> F(const std::complex<T> &x) { \
++    auto y{__builtin_##CNAME(__builtin_complex(x.real(), x.imag()))}; \
++    return reinterpret_cast<std::complex<T> &>(y); \
++  }
++#define LIBM3(F) LIBM(float, F, c##F##f) LIBM(double, F, c##F) LIBM(long double, F, c##F##l)
++namespace libm { LIBM3(acos) LIBM3(acosh) LIBM3(asin) LIBM3(asinh) }
++#else
++namespace libm = std;
++#endif
++
+ template <typename HostT>
+ struct HostRuntimeLibrary<std::complex<HostT>, LibraryVersion::Libm> {
+   COMPLEX_SIGNATURES(HostT)
+   static constexpr HostRuntimeFunction table[]{
+-      FolderFactory<F, F{std::acos}>::Create("acos"),
+-      FolderFactory<F, F{std::acosh}>::Create("acosh"),
+-      FolderFactory<F, F{std::asin}>::Create("asin"),
+-      FolderFactory<F, F{std::asinh}>::Create("asinh"),
++      FolderFactory<F, F{libm::acos}>::Create("acos"),
++      FolderFactory<F, F{libm::acosh}>::Create("acosh"),
++      FolderFactory<F, F{libm::asin}>::Create("asin"),
++      FolderFactory<F, F{libm::asinh}>::Create("asinh"),
+       FolderFactory<F, F{std::atan}>::Create("atan"),
+       FolderFactory<F, F{std::atanh}>::Create("atanh"),
+       FolderFactory<F, F{std::cos}>::Create("cos"),
