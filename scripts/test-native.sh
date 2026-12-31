@@ -238,8 +238,9 @@ program constants_tangents
   implicit none
   integer, parameter :: r8 = kind(0d0)
   integer, parameter :: k = merge(selected_real_kind(DIGITS), r8, selected_real_kind(DIGITS) > 0)
-  ! each kind has these numbers without rounding. the first is pi/2 in single precision
-  real(k), parameter :: pole = 1.57079637050628662109375_k, tiny = 2._k**(-30), small = 2._k**(-12)
+  ! each kind has these numbers without rounding. the first is 2**-12 below pi/2: much closer,
+  ! real(10) shows the rounding of the pi that an Intel processor has built in
+  real(k), parameter :: pole = 1.570556640625_k, tiny = 2._k**(-30), small = 2._k**(-12)
   complex(k), parameter :: z(5) = [cmplx(tiny, -tiny / 8, k), cmplx(-tiny / 8, tiny, k), cmplx(pole, tiny, k), &
     cmplx(tiny, pole, k), cmplx(1 - small / 16, small, k)]
   complex(k), parameter :: folded(5) = [atan(z(1)), atanh(z(2)), tan(z(3)), tanh(z(4)), log(z(5))]
