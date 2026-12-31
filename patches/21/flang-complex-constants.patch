@@ -1,0 +1,52 @@
+diff --git a/flang/lib/Evaluate/intrinsics-library.cpp b/flang/lib/Evaluate/intrinsics-library.cpp
+--- a/flang/lib/Evaluate/intrinsics-library.cpp
++++ b/flang/lib/Evaluate/intrinsics-library.cpp
+@@ -290,28 +290,39 @@ static std::complex<HostT> StdPowF2B(
+   return std::pow(x, y);
+ }
+ 
++#ifdef _LIBCPP_VERSION
++// libc++ takes these from textbook formulas, which lose digits next to 0, a pole or
++// a circle, and end in an infinity. A program asks the C library, and so do constants.
++#define LIBM1(T, F, S) inline std::complex<T> F(const std::complex<T> &x) { \
++    auto y{__builtin_c##F##S(__builtin_complex(x.real(), x.imag()))}; \
++    return reinterpret_cast<std::complex<T> &>(y); }
++#define LIBM(F) LIBM1(float, F, f) LIBM1(double, F, ) LIBM1(long double, F, l)
++namespace libm { LIBM(acos) LIBM(acosh) LIBM(asin) LIBM(asinh) LIBM(atan) LIBM(atanh) LIBM(log) LIBM(tan) LIBM(tanh) }
++#else
++namespace libm = std;
++#endif
+ template <typename HostT>
+ struct HostRuntimeLibrary<std::complex<HostT>, LibraryVersion::Libm> {
+   COMPLEX_SIGNATURES(HostT)
+   static constexpr HostRuntimeFunction table[]{
+-      FolderFactory<F, F{std::acos}>::Create("acos"),
+-      FolderFactory<F, F{std::acosh}>::Create("acosh"),
+-      FolderFactory<F, F{std::asin}>::Create("asin"),
+-      FolderFactory<F, F{std::asinh}>::Create("asinh"),
+-      FolderFactory<F, F{std::atan}>::Create("atan"),
+-      FolderFactory<F, F{std::atanh}>::Create("atanh"),
++      FolderFactory<F, F{libm::acos}>::Create("acos"),
++      FolderFactory<F, F{libm::acosh}>::Create("acosh"),
++      FolderFactory<F, F{libm::asin}>::Create("asin"),
++      FolderFactory<F, F{libm::asinh}>::Create("asinh"),
++      FolderFactory<F, F{libm::atan}>::Create("atan"),
++      FolderFactory<F, F{libm::atanh}>::Create("atanh"),
+       FolderFactory<F, F{std::cos}>::Create("cos"),
+       FolderFactory<F, F{std::cosh}>::Create("cosh"),
+       FolderFactory<F, F{std::exp}>::Create("exp"),
+-      FolderFactory<F, F{std::log}>::Create("log"),
++      FolderFactory<F, F{libm::log}>::Create("log"),
+       FolderFactory<F2, F2{StdPowF2}>::Create("pow"),
+       FolderFactory<F2A, F2A{StdPowF2A}>::Create("pow"),
+       FolderFactory<F2B, F2B{StdPowF2B}>::Create("pow"),
+       FolderFactory<F, F{std::sin}>::Create("sin"),
+       FolderFactory<F, F{std::sinh}>::Create("sinh"),
+       FolderFactory<F, F{std::sqrt}>::Create("sqrt"),
+-      FolderFactory<F, F{std::tan}>::Create("tan"),
+-      FolderFactory<F, F{std::tanh}>::Create("tanh"),
++      FolderFactory<F, F{libm::tan}>::Create("tan"),
++      FolderFactory<F, F{libm::tanh}>::Create("tanh"),
+   };
+   static constexpr HostRuntimeMap map{table};
+   static_assert(map.Verify(), "map must be sorted");

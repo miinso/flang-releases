@@ -31,5 +31,6 @@ config.substitutions += [
     ("%cc", "cc"),
     ("%resources", os.path.join(install, "lib", "clang")),
     ("%inputs", os.path.join(config.test_source_root, "Inputs")),
-    ("%c_long_bytes", "4" if system == "windows" else "8"),
+    ("%compile_c", "cl /nologo /c" if system == "windows" else "cc -c"),
+    ("%object", "/Fo" if system == "windows" else "-o "),
 ]

@@ -13,8 +13,8 @@ using complex = __complex__ long double;
 extern "C" {
 complex catanl(complex), ccoshl(complex), cexpl(complex), clogl(complex), csinhl(complex), csqrtl(complex), ctanhl(complex);
 complex casinl(complex), cacosl(complex), cpowl(complex, complex);
-__complex__ double casin(__complex__ double), cacos(__complex__ double);
-__complex__ float casinf(__complex__ float), cacosf(__complex__ float);
+__complex__ double casin(__complex__ double), cacos(__complex__ double), catan(__complex__ double), clog(__complex__ double);
+__complex__ float casinf(__complex__ float), cacosf(__complex__ float), catanf(__complex__ float), clogf(__complex__ float);
 }
 
 namespace {
@@ -498,6 +498,22 @@ TEST(Complex, InversesOfTheSmallerKinds) {
     EXPECT_EQ(cacos(z8), (__complex__ double)c);
     EXPECT_EQ(casinf(z4), (__complex__ float)s);
     EXPECT_EQ(cacosf(z4), (__complex__ float)c);
+}
+
+// Scenario: atan and log in the smaller kinds
+//   Given a point next to 0, one next to i and one next to the circle around 0,
+//     where musl's own atan or log loses digits
+//   When atan and log of default and double precision are called
+//   Then the results are the wide ones, rounded
+TEST(Complex, AtanAndLogOfTheSmallerKinds) {
+    static const float points[][2] = {{0x1p-30f, -0x1p-33f}, {0x1p-12f, 1.0f}, {0.99998498f, 0.00723425392f}};
+    for (auto& p : points) {
+        complex wide = Complex(p[0], p[1]);
+        EXPECT_EQ(catan((__complex__ double)wide), (__complex__ double)catanl(wide)) << p[0] << ", " << p[1];
+        EXPECT_EQ(catanf((__complex__ float)wide), (__complex__ float)catanl(wide)) << p[0] << ", " << p[1];
+        EXPECT_EQ(clog((__complex__ double)wide), (__complex__ double)clogl(wide)) << p[0] << ", " << p[1];
+        EXPECT_EQ(clogf((__complex__ float)wide), (__complex__ float)clogl(wide)) << p[0] << ", " << p[1];
+    }
 }
 
 // ---- flags ----

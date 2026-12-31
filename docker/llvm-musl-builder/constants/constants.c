@@ -808,8 +808,13 @@ long double complex cpowl(long double complex z, long double complex w)
 	SETTLED(long double complex, raw_cpowl(z, w), cimagl(r))
 }
 
-/* musl's lose digits with a large argument in each precision. the wide result rounds right */
+/* musl's lose digits in each precision: asin and acos with a large argument, atan next to 0,
+ * log next to the circle of radius 1. the wide result rounds right */
 double complex casin(double complex z) { return casinl(z); }
 double complex cacos(double complex z) { return cacosl(z); }
+double complex catan(double complex z) { return catanl(z); }
+double complex clog(double complex z) { return clogl(z); }
 float complex casinf(float complex z) { return casinl(z); }
 float complex cacosf(float complex z) { return cacosl(z); }
+float complex catanf(float complex z) { return catanl(z); }
+float complex clogf(float complex z) { return clogl(z); }
