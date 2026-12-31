@@ -46,6 +46,21 @@ RUN ARCH=$(uname -m) && \
     chmod +x /usr/local/bin/sccache && \
     rm -rf sccache.tar.gz sccache-${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl
 
+# flang computes constants with the C library it is linked with. musl computes some long
+# double functions in double: the real ones where long double has 113 bits (arm64), the
+# complex ones everywhere. constants.c has them with all their digits. they go into an
+# archive that comes ahead of musl's. the tests run on the architecture of the image
+COPY docker/llvm-musl-builder/constants /tmp/constants
+RUN apk add --no-cache --virtual .tests gtest-dev && \
+    cd /tmp/constants && \
+    clang -O2 -c constants.c && \
+    ar rcs /usr/local/lib/libconstants.a constants.o && \
+    clang++ -fno-builtin constants_test.cc /usr/local/lib/libconstants.a -lgtest_main -lgtest -o constants_test && \
+    clang++ wide_test.cc -lgtest_main -lgtest -o wide_test && \
+    ./wide_test && ./constants_test && \
+    apk del .tests && \
+    rm -rf /tmp/constants
+
 WORKDIR /work
 
 # env vars
