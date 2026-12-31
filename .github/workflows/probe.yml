@@ -1,0 +1,35 @@
+name: probe
+on: push
+permissions:
+  contents: read
+jobs:
+  points:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          cd probe
+          for g in gen rgen; do clang++ -std=c++17 -O1 -fno-builtin $g.cpp -o $g; done
+          ./gen points.bin && ./rgen rpoints.bin
+      - uses: actions/upload-artifact@v7
+        with: {name: points, path: probe/*.bin}
+  mac:
+    needs: points
+    strategy:
+      fail-fast: false
+      matrix: {runner: [macos-15-intel, macos-latest]}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: {name: points, path: probe}
+      - run: |
+          cd probe; sw_vers; clang++ --version | head -1
+          C="clang++ -std=c++17 -O1 -fno-builtin"
+          $C check.cpp -o a && $C -DLIBC check.cpp -o b && $C rcheck.cpp -o c && $C wide.cpp -o d
+          echo "== C++ library"; ./a points.bin | sort
+          echo "== C library"; ./b points.bin | sort
+          echo "== real"; ./c rpoints.bin | sort
+          echo "== wide"; ./d
