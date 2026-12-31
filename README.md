@@ -115,11 +115,11 @@ All build jobs use `.github/workflows/_build-platform.yml`.
 
 ### LLVM Source Policy
 
-LLVM source is pulled from fork, not from upstream `llvm/llvm-project` directly.
+`versions.env` names the repository and the tag of the source. Today it is upstream's release tag.
 
-- `LLVM_FORK_REPO` and `LLVM_FORK_REF` are defined in `versions.env`
+- `LLVM_FORK_REPO` and `LLVM_FORK_REF` are the two names there
 - CI fails immediately if `LLVM_FORK_REF` is empty
-- Fork ref is expected to include wasm32 patch set already applied
+- The source has none of our patches. CI applies the ones in `patches/<major>`, and stops when one does not apply
 
 ### EMSDK Selection Policy
 
@@ -137,11 +137,11 @@ EMSDK is selected automatically from `emsdk-llvm-map.json` based on build LLVM m
 
 1. Finds latest LLVM patch version in `TRACKED_LLVM_MINOR`
 2. Opens a PR when `versions.env` needs an update
-3. Updates `LLVM_VERSION` and `LLVM_FORK_REF` using `flang-wasm32-llvmorg-{version}` convention
+3. Updates `LLVM_VERSION`, and `LLVM_FORK_REF` to `llvmorg-{version}`
 
 ## License
 
 The build scripts, workflows, and Dockerfiles in this repository are licensed under [Apache-2.0](LICENSE).
 
-- `patches/` contains diffs of [llvm-project](https://github.com/llvm/llvm-project) source and is accordingly under Apache-2.0 WITH LLVM-exception.
+- `patches/` contains diffs of [llvm-project](https://github.com/llvm/llvm-project) source and is accordingly under Apache-2.0 WITH LLVM-exception. [Its readme](patches/README.md) says what each one is for.
 - Release archives contain binaries built from llvm-project and bundle LLVM's `LICENSE.TXT`. Linux archives are statically linked against musl libc and bundle its MIT notice as `THIRD-PARTY-NOTICES-musl.txt`.

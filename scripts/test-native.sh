@@ -18,6 +18,12 @@ if [ "$os" = Darwin ]; then
   export SDKROOT
 fi
 
+# C long, which c_long has to match
+case "$os" in
+  Linux | Darwin) long=8 ;;
+  *) long=4 ;;
+esac
+
 cat > native.F90 <<'EOF'
 ! the same constants in two kinds: a function on the wrong branch, or without its
 ! sign, shows up next to the one of double precision
@@ -35,12 +41,14 @@ cat > native.F90 <<'EOF'
    asinh(POINTS(k)), acosh(POINTS(k)), atanh(POINTS(k)), POINTS(k)**POINTS(k), atan(cmplx([1.0, -0.5], 0.0, k)), \
    atan(cmplx(0.0, [2.0, -3.0], k)), tanh(cmplx([6000.0, -6000.0], 1.0, k)), INVERSES(cmplx(FAR, kind=k))]
 program native
+  use, intrinsic :: iso_c_binding, only: c_long, c_sizeof
 #ifdef __linux__
   use, intrinsic :: ieee_exceptions
 #endif
   implicit none
   integer :: code, stat, unit
   character(len=80) :: msg
+  real(8), volatile :: x
 #ifdef __linux__
   ! the compiler computes constants with its own libm
   real, parameter :: j0 = bessel_j0(1.0)
@@ -81,6 +89,27 @@ program native
   if (stat == 0 .or. msg == ' ') error stop 'open gives no message for a missing file'
   print *, 'iomsg: ', trim(msg)
 
+  ! a log that a second open continues keeps its first lines
+  open (newunit=unit, file='log.txt', status='replace')
+  write (unit, '(a)') 'first'
+  close (unit)
+  open (newunit=unit, file='log.txt', position='append')
+  write (unit, '(a)') 'second'
+  close (unit)
+  open (newunit=unit, file='log.txt', status='old')
+  read (unit, '(a)', iostat=stat) msg
+  if (stat /= 0 .or. msg /= 'first') error stop "position='append' writes over the file"
+  read (unit, '(a)', iostat=stat) msg
+  if (stat /= 0 .or. msg /= 'second') error stop "position='append' loses its line"
+  close (unit)
+
+  ! C long is too short for these on windows and on wasm32
+  x = -5.2d0
+  if (nint(x, 8) /= -5_8) error stop 'nint is wrong for a negative number'
+  x = 3000000000.6d0
+  if (nint(x, 8) /= 3000000001_8) error stop 'nint is wrong beyond 32 bits'
+  if (c_sizeof(0_c_long) /= LONG_BYTES) error stop 'c_long has another size than the long of C'
+
   msg = ' '
   call fdate(msg)
   if (msg == ' ') error stop 'fdate gives no date'
@@ -117,8 +146,121 @@ program native
   print *, 'native program: ok'
 end program
 EOF
-"$flang" native.F90 -o native
+"$flang" "-DLONG_BYTES=$long" native.F90 -o native
 ./native
+
+if [ "$os" != Darwin ]; then
+  # an internal procedure that reads a variable of its host, as an argument. the
+  # caller sits in a file of its own, so nothing gets inlined. macos stops such a
+  # program, with the compiler of llvm too
+  cat > sums.f90 <<'EOF'
+module sums
+contains
+  integer function total(f, n)
+    interface
+      integer function f(k)
+        integer, intent(in) :: k
+      end function
+    end interface
+    integer, intent(in) :: n
+    integer :: k
+    total = 0
+    do k = 1, n
+      total = total + f(k)
+    end do
+  end function
+end module
+EOF
+  cat > host.f90 <<'EOF'
+program host
+  use sums
+  implicit none
+  integer, volatile :: factor
+  factor = 3
+  if (total(scaled, 4) /= 30) error stop 'an internal procedure as an argument reads a wrong value'
+  print *, 'internal procedure as an argument: ok'
+contains
+  integer function scaled(k)
+    integer, intent(in) :: k
+    scaled = factor * k
+  end function
+end program
+EOF
+  "$flang" sums.f90 host.f90 -o host
+  ./host
+fi
+
+if [ "$os" = Darwin ]; then
+  # the C++ library of macos loses digits of these four, and the compiler took
+  # constants from it. a program at run time asks the C library
+  cat > inverses.f90 <<'EOF'
+program inverses
+  implicit none
+  integer, parameter :: r8 = kind(0d0)
+  integer, parameter :: wide = merge(selected_real_kind(18), r8, selected_real_kind(18) > 0) ! 80 bits on x86_64
+  complex, parameter :: z(2) = [(-4655.328125, 3014.640625), (-6e5, 1.0)]
+  complex, parameter :: single(8) = [asin(z), acos(z), asinh(z), acosh(z)]
+  complex(r8), parameter :: zd(2) = cmplx(z, kind=r8)
+  complex(r8), parameter :: double(8) = [asin(zd), acos(zd), asinh(zd), acosh(zd)]
+  complex(wide), parameter :: zw(2) = cmplx(z, kind=wide)
+  complex(wide), parameter :: long(8) = [asin(zw), acos(zw), asinh(zw), acosh(zw)]
+  complex(r8), volatile :: x(2)
+  complex(r8) :: right(8)
+  x = zd
+  right = [asin(x), acos(x), asinh(x), acosh(x)]
+  if (.not. all(abs(single - right) < 2e-6_r8 * abs(right))) then
+    print *, single
+    error stop 'asin of a complex constant, or a relative of it, is wrong in single precision'
+  end if
+  if (.not. all(abs(double - right) < 4e-15_r8 * abs(right))) then
+    print *, double
+    error stop 'asin of a complex constant, or a relative of it, is wrong in double precision'
+  end if
+  if (.not. all(abs(cmplx(long, kind=r8) - right) < 4e-15_r8 * abs(right))) then
+    print *, long
+    error stop 'asin of a complex constant, or a relative of it, is wrong in the widest precision'
+  end if
+  print *, 'asin of complex constants: ok'
+end program
+EOF
+  "$flang" inverses.f90 -o inverses
+  ./inverses
+fi
+
+# a kind that a platform lacks becomes double
+cat > tangents.F90 <<'EOF'
+! Scenario: atan, tan and log of a complex constant and of a variable agree
+!   Given points where a textbook formula loses its digits: next to 0 for atan and atanh,
+!     next to a pole for tan and tanh, next to the circle of radius 1 for log
+!   When a constant and a variable take them
+!   Then both give the same value, up to the last digits
+program constants_tangents
+  implicit none
+  integer, parameter :: r8 = kind(0d0)
+  integer, parameter :: k = merge(selected_real_kind(DIGITS), r8, selected_real_kind(DIGITS) > 0)
+  ! each kind has these numbers without rounding. the first is 2**-12 below pi/2: much closer,
+  ! real(10) shows the rounding of the pi that an Intel processor has built in
+  real(k), parameter :: pole = 1.570556640625_k, tiny = 2._k**(-30), small = 2._k**(-12)
+  complex(k), parameter :: z(5) = [cmplx(tiny, -tiny / 8, k), cmplx(-tiny / 8, tiny, k), cmplx(pole, tiny, k), &
+    cmplx(tiny, pole, k), cmplx(1 - small / 16, small, k)]
+  complex(k), parameter :: folded(5) = [atan(z(1)), atanh(z(2)), tan(z(3)), tanh(z(4)), log(z(5))]
+  real(r8), parameter :: tolerance = 20 * max(real(epsilon(1._k), r8), epsilon(1._r8))
+  complex(r8), volatile :: x(5)
+  complex(r8) :: right(5)
+  x = cmplx(z, kind=r8)
+  right = [atan(x(1)), atanh(x(2)), tan(x(3)), tanh(x(4)), log(x(5))]
+  if (.not. all(abs(cmplx(folded, kind=r8) - right) <= tolerance * abs(right))) then
+    print *, 'constants', folded
+    print *, 'variables', right
+    error stop 'atan, tan or log of a complex constant is far from its value at run time'
+  end if
+end program
+EOF
+for digits in 6 15 18; do
+  "$flang" -DDIGITS=$digits tangents.F90 -o tangents
+  ./tangents
+done
+echo ' atan, tan and log of complex constants: ok'
 
 # C code that takes fortran arrays needs our header. gcc has one of the same name
 # for gfortran's arrays, and takes it without a word when ours is missing

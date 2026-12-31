@@ -1,0 +1,21 @@
+diff --git a/flang/lib/Optimizer/CodeGen/BoxedProcedure.cpp b/flang/lib/Optimizer/CodeGen/BoxedProcedure.cpp
+index 69bdb48..11d60f5 100644
+--- a/flang/lib/Optimizer/CodeGen/BoxedProcedure.cpp
++++ b/flang/lib/Optimizer/CodeGen/BoxedProcedure.cpp
+@@ -291,6 +291,16 @@
+             builder.create<fir::CallOp>(
+                 loc, factory::getLlvmInitTrampoline(builder),
+                 llvm::ArrayRef<mlir::Value>{tramp, func, closure});
++            // Windows maps no stack page executable. This helper of compiler-rt
++            // opens the page of the thunk, as libgcc's does for gfortran.
++            if (triple.isOSWindows())
++              builder.create<fir::CallOp>(
++                  loc,
++                  builder.createFunction(
++                      loc, "__enable_execute_stack",
++                      mlir::FunctionType::get(builder.getContext(), {i8Ptr},
++                                              {})),
++                  llvm::ArrayRef<mlir::Value>{tramp});
+             auto adjustCall = builder.create<fir::CallOp>(
+                 loc, factory::getLlvmAdjustTrampoline(builder),
+                 llvm::ArrayRef<mlir::Value>{tramp});
