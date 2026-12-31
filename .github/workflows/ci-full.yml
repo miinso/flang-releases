@@ -42,27 +42,6 @@ jobs:
           cat files.txt
           python3 scripts/needs_build.py < files.txt | tee -a "$GITHUB_OUTPUT"
 
-  build-windows-x86_64:
-    needs: changes
-    if: needs.changes.outputs.archive == 'true'
-    uses: ./.github/workflows/_build-platform.yml
-    secrets: inherit
-    with:
-      platform_id: windows-x86_64
-      runner: windows-2022
-      target_triple: x86_64-pc-windows-msvc
-      cmake_preset: windows-x86_64
-      emsdk_host: win
-      emsdk_archive: wasm-binaries.zip
-      artifact_format: zip
-      upload_artifact: true
-      use_docker: false
-      needs_msvc: true
-      enable_cross_os_llvm_cache: true
-      install_linux_deps: false
-      python_cmd: python
-      timeout_minutes: 420
-
   build-linux-x86_64:
     needs: changes
     if: needs.changes.outputs.archive == 'true'
@@ -72,7 +51,7 @@ jobs:
       platform_id: linux-x86_64
       runner: ubuntu-latest
       target_triple: x86_64-unknown-linux-gnu
-      cmake_preset: linux-static-x86_64
+      cmake_preset: linux-x86_64
       emsdk_host: linux
       emsdk_archive: wasm-binaries.tar.xz
       artifact_format: tar.gz
@@ -93,7 +72,7 @@ jobs:
       platform_id: linux-arm64
       runner: ubuntu-24.04-arm
       target_triple: aarch64-unknown-linux-gnu
-      cmake_preset: linux-static-arm64
+      cmake_preset: linux-arm64
       emsdk_host: linux
       emsdk_archive: wasm-binaries-arm64.tar.xz
       artifact_format: tar.gz
@@ -104,65 +83,3 @@ jobs:
       install_linux_deps: false
       python_cmd: python3
       timeout_minutes: 480
-
-  build-macos-x86_64:
-    needs: changes
-    if: needs.changes.outputs.archive == 'true'
-    uses: ./.github/workflows/_build-platform.yml
-    secrets: inherit
-    with:
-      platform_id: macos-x86_64
-      runner: macos-15-intel
-      target_triple: x86_64-apple-darwin
-      cmake_preset: macos-x86_64
-      emsdk_host: mac
-      emsdk_archive: wasm-binaries.tar.xz
-      artifact_format: tar.gz
-      upload_artifact: true
-      use_docker: false
-      needs_msvc: false
-      enable_cross_os_llvm_cache: false
-      install_linux_deps: false
-      python_cmd: python3
-      timeout_minutes: 420
-
-  build-macos-arm64:
-    needs: changes
-    if: needs.changes.outputs.archive == 'true'
-    uses: ./.github/workflows/_build-platform.yml
-    secrets: inherit
-    with:
-      platform_id: macos-arm64
-      runner: macos-latest
-      target_triple: arm64-apple-darwin
-      cmake_preset: macos-arm64
-      emsdk_host: mac
-      emsdk_archive: wasm-binaries-arm64.tar.xz
-      artifact_format: tar.gz
-      upload_artifact: true
-      use_docker: false
-      needs_msvc: false
-      enable_cross_os_llvm_cache: false
-      install_linux_deps: false
-      python_cmd: python3
-      timeout_minutes: 420
-
-  full-build:
-    # the check that master asks for. it runs in any case: github takes a skipped
-    # check for one that passed
-    name: full build
-    needs: [changes, build-windows-x86_64, build-linux-x86_64, build-linux-arm64, build-macos-x86_64, build-macos-arm64]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          ARCHIVE: ${{ needs.changes.outputs.archive }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "archive: $ARCHIVE, results: $RESULTS"
-          case "$ARCHIVE" in
-            true) [ "$RESULTS" = "success success success success success success" ] ;;
-            false) [ "$RESULTS" = "success skipped skipped skipped skipped skipped" ] ;;
-            *) exit 1 ;;
-          esac

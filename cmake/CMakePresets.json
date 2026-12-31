@@ -17,11 +17,9 @@
         "CMAKE_C_STANDARD": "17",
         "CMAKE_CXX_STANDARD": "17",
         "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON",
-
         "LLVM_TARGETS_TO_BUILD": "host;WebAssembly",
         "LLVM_ENABLE_PROJECTS": "clang;mlir;flang",
         "LLVM_ENABLE_RUNTIMES": "compiler-rt;flang-rt;openmp",
-
         "LLVM_INCLUDE_TOOLS": "ON",
         "LLVM_BUILD_TOOLS": "ON",
         "LLVM_INCLUDE_UTILS": "OFF",
@@ -47,20 +45,16 @@
         "LLVM_ENABLE_LIBEDIT": "OFF",
         "LLVM_ENABLE_LIBPFM": "OFF",
         "LLVM_ENABLE_LIBXML2": "OFF",
-
         "MLIR_INCLUDE_TESTS": "OFF",
-
         "FLANG_INCLUDE_TESTS": "OFF",
         "FLANG_INCLUDE_TOOLS": "ON",
         "FLANG_BUILD_TOOLS": "OFF",
         "FLANG_PLUGIN_SUPPORT": "OFF",
-
         "CLANG_INCLUDE_TESTS": "OFF",
         "CLANG_BUILD_TOOLS": "OFF",
         "CLANG_PLUGIN_SUPPORT": "OFF",
         "CLANG_ENABLE_ARCMT": "OFF",
         "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
-
         "CLANG_TOOL_APINOTES_TEST_BUILD": "OFF",
         "CLANG_TOOL_CLANG_CHECK_BUILD": "OFF",
         "CLANG_TOOL_CLANG_DIFF_BUILD": "OFF",
@@ -89,7 +83,6 @@
         "CLANG_TOOL_CLANG_INSTALLAPI_BUILD": "OFF",
         "CLANG_TOOL_CLANG_SYCL_LINKER_BUILD": "OFF",
         "CLANG_TOOL_OFFLOAD_ARCH_BUILD": "OFF",
-
         "LLVM_TOOL_LLVM_CGDATA_BUILD": "OFF",
         "LLVM_TOOL_LLVM_DEBUGINFO_ANALYZER_BUILD": "OFF",
         "LLVM_TOOL_LLVM_CTXPROF_UTIL_BUILD": "OFF",
@@ -187,11 +180,9 @@
         "LLVM_TOOL_VFABI_DEMANGLE_FUZZER_BUILD": "OFF",
         "LLVM_TOOL_XCODE_TOOLCHAIN_BUILD": "OFF",
         "LLVM_TOOL_YAML2OBJ_BUILD": "OFF",
-
         "CPACK_BINARY_NSIS": "OFF",
         "CPACK_SOURCE_7Z": "OFF",
         "CPACK_SOURCE_ZIP": "OFF",
-
         "COMPILER_RT_BUILD_BUILTINS": "ON",
         "COMPILER_RT_BUILD_CRT": "ON",
         "COMPILER_RT_BUILD_SANITIZERS": "OFF",
@@ -225,51 +216,30 @@
     },
     {
       "name": "linux-x86_64",
-      "displayName": "Linux x86_64 (GNU)",
+      "displayName": "Linux x86_64 (glibc)",
       "inherits": "base",
       "cacheVariables": {
         "LLVM_DEFAULT_TARGET_TRIPLE": "x86_64-unknown-linux-gnu",
-        "LLVM_USE_LINKER": "mold",
-        "LLVM_PARALLEL_LINK_JOBS": "2",
-        "LLVM_PARALLEL_TABLEGEN_JOBS": "4",
-        "FLANG_PARALLEL_COMPILE_JOBS": "2"
-      }
-    },
-    {
-      "name": "linux-static-x86_64",
-      "displayName": "Linux x86_64 Static (musl)",
-      "inherits": "base",
-      "cacheVariables": {
-        "LLVM_DEFAULT_TARGET_TRIPLE": "x86_64-unknown-linux-gnu",
-        "LLVM_USE_LINKER": "mold",
+        "LLVM_USE_LINKER": "lld",
         "LLVM_PARALLEL_LINK_JOBS": "2",
         "LLVM_PARALLEL_TABLEGEN_JOBS": "4",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_C_FLAGS": "-Xclang -fno-pch-timestamp -w",
         "CMAKE_CXX_FLAGS": "-Xclang -fno-pch-timestamp -w",
-        "CMAKE_EXE_LINKER_FLAGS": "-static /usr/local/lib/libconstants.a",
-        "CMAKE_BUILD_WITH_INSTALL_RPATH": "ON",
-
+        "CMAKE_EXE_LINKER_FLAGS": "-static-libstdc++ -static-libgcc",
         "LLVM_ENABLE_RUNTIMES": "compiler-rt;flang-rt;openmp;libcxx;libcxxabi;libunwind",
-
-        "LLVM_BUILD_STATIC": "ON",
         "LLVM_BUILD_LLVM_DYLIB": "OFF",
         "LLVM_LINK_LLVM_DYLIB": "OFF",
-        "LLVM_ENABLE_PIC": "OFF",
         "BUILD_SHARED_LIBS": "OFF",
-
         "CLANG_DEFAULT_LINKER": "lld",
         "CLANG_DEFAULT_RTLIB": "compiler-rt",
         "CLANG_DEFAULT_UNWINDLIB": "libunwind",
         "CLANG_DEFAULT_CXX_STDLIB": "libc++",
-
         "FLANG_DEFAULT_LINKER": "lld",
         "FLANG_RUNTIME_F128_MATH_LIB": "",
         "FLANG_RT_INCLUDE_TESTS": "OFF",
-
         "LIBCXX_USE_COMPILER_RT": "ON",
-        "LIBCXX_HAS_MUSL_LIBC": "ON",
         "LIBCXX_ENABLE_SHARED": "OFF",
         "LIBCXX_ENABLE_STATIC": "ON",
         "LIBCXXABI_USE_LLVM_UNWINDER": "ON",
@@ -278,18 +248,18 @@
         "LIBUNWIND_ENABLE_SHARED": "OFF",
         "LIBUNWIND_ENABLE_STATIC": "ON",
         "LIBUNWIND_USE_COMPILER_RT": "ON",
-
         "LIBOMP_ENABLE_SHARED": "OFF",
         "LIBOMP_OMPT_SUPPORT": "OFF",
         "LIBOMP_OMPD_SUPPORT": "OFF",
-
-        "LLVM_ENABLE_Z3_SOLVER": "OFF"
+        "LLVM_ENABLE_Z3_SOLVER": "OFF",
+        "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
+        "Python3_EXECUTABLE": "/usr/bin/python3.12"
       }
     },
     {
-      "name": "linux-static-arm64",
-      "displayName": "Linux ARM64 Static (musl)",
-      "inherits": "linux-static-x86_64",
+      "name": "linux-arm64",
+      "displayName": "Linux ARM64 (glibc)",
+      "inherits": "linux-x86_64",
       "cacheVariables": {
         "LLVM_DEFAULT_TARGET_TRIPLE": "aarch64-unknown-linux-gnu"
       }

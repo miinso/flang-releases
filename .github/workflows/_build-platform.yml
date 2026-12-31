@@ -275,7 +275,7 @@ jobs:
             echo "SCCACHE_BUCKET=$BUCKET"
             echo "SCCACHE_ENDPOINT=$ENDPOINT"
             echo "SCCACHE_REGION=auto"
-            echo "SCCACHE_S3_KEY_PREFIX=llvm-${LLVM_MAJOR}"
+            echo "SCCACHE_S3_KEY_PREFIX=try-glibc-${LLVM_MAJOR}"
             echo "SCCACHE_S3_USE_SSL=true"
             echo "AWS_ACCESS_KEY_ID=$KEY_ID"
             echo "AWS_SECRET_ACCESS_KEY=$SECRET_KEY"
@@ -363,7 +363,7 @@ jobs:
       - name: Build Docker image
         if: ${{ inputs.use_docker }}
         shell: bash
-        run: docker build -t llvm-musl-builder:latest -f docker/llvm-musl-builder/Dockerfile .
+        run: docker build -t llvm-builder:latest docker/llvm-glibc-builder
 
       - name: Install Linux host dependencies
         if: ${{ runner.os == 'Linux' && !inputs.use_docker && inputs.install_linux_deps }}
@@ -391,7 +391,7 @@ jobs:
             -e LLVM_MAJOR="${LLVM_MAJOR}" \
             -e NINJA_VERSION="${NINJA_VERSION}" \
             -e SCCACHE_STATS_FILE="${SCCACHE_STATS_FILE}" \
-            llvm-musl-builder:latest \
+            llvm-builder:latest \
             /bin/bash -c '
               set -euo pipefail
               export CMAKE_C_COMPILER_LAUNCHER=sccache
@@ -437,19 +437,6 @@ jobs:
             '
           end="$(date +%s)"
           echo "configure_build_install=$((end-start))" >> "$TIMINGS_FILE"
-
-      - name: Build the Fortran runtime against glibc
-        if: ${{ inputs.use_docker }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 20.x builds its runtime with the compiler, not on its own
-          if [ "$LLVM_MAJOR" -lt 21 ]; then exit 0; fi
-          start="$(date +%s)"
-          docker run --rm -v "${PWD}:/work" -e TARGET_TRIPLE ubuntu:22.04 \
-            bash /work/scripts/build_glibc_runtime.sh
-          end="$(date +%s)"
-          echo "build_glibc_runtime=$((end-start))" >> "$TIMINGS_FILE"
 
       - name: Configure, build and install (Host)
         if: ${{ !inputs.use_docker }}
@@ -646,10 +633,6 @@ jobs:
           package_root="flang+llvm-${EFFECTIVE_VERSION}"
           mv install "$package_root"
           cp llvm-project/llvm/LICENSE.TXT "$package_root/LICENSE.TXT"
-          if [ "${{ inputs.use_docker }}" = "true" ]; then
-            # musl-static builds embed musl libc; MIT requires its notice to ship with binaries
-            cp third_party/musl-COPYRIGHT.txt "$package_root/THIRD-PARTY-NOTICES-musl.txt"
-          fi
           package_file="${package_root}-${TARGET_TRIPLE}.${{ inputs.artifact_format }}"
           tar -czf "$package_file" "$package_root"
           echo "PACKAGE_FILE=$package_file" >> "$GITHUB_ENV"
