@@ -24,6 +24,7 @@ A patch goes when the LLVM version of its folder has the fix.
 - Linux: such a program needs an executable stack, as one of gfortran does. GNU `ld` sees to it. With `lld` the link needs `-Wl,-z,execstack`: `lld` 21 stops without it, and an older one gives a program that crashes.
 - Linux: `dlopen` of glibc 2.41 and later refuses a shared library that passes such a procedure, also one of gfortran. A program that links with the library runs.
 - Windows: `close(unit, status='delete')` leaves the file.
+- Windows: `asin` of a complex number loses its imaginary part at run time when the number is real and beyond 1 or -1. `asinh` loses the real part on the imaginary axis. The C library of Microsoft does it, and constants are right.
 - Windows: `date_and_time` gives blanks, "not available" in the words of the standard. LLVM 23 fills them in.
 - wasm32: a loop over `integer(8)` numbers beyond 32 bits runs with wrong numbers.
 - wasm32: the compiler stops when a program passes an internal procedure that reads a variable of its host.
