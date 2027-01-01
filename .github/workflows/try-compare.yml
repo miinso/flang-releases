@@ -1,0 +1,57 @@
+name: try compare
+on:
+  push:
+    branches: [try/compare-arm64]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04-arm, arch: aarch64}
+          - {os: ubuntu-latest, arch: x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: get
+        run: |
+          set -euo pipefail
+          for x in musl:52931376918 mimalloc:53065709471 glibc:53020750466; do
+            k=${x%%:*}; mkdir -p dl/$k $k
+            gh run download ${x##*:} -R "$GITHUB_REPOSITORY" -n flang+llvm-21.1.8-${{ matrix.arch }}-unknown-linux-gnu -D dl/$k &
+          done; wait
+          for k in musl mimalloc glibc; do tar -xzf dl/$k/*.tar.gz -C $k --strip-components=1; done
+          cp -r mimalloc both
+          curl -fsSL https://github.com/Reference-LAPACK/lapack/archive/refs/tags/v3.12.1.tar.gz | tar xz
+          python3 - <<'P'
+          import os,struct
+          p=os.path.realpath('both/bin/flang'); d=bytearray(open(p,'rb').read())
+          off,=struct.unpack_from('<Q',d,32); es,n=struct.unpack_from('<HH',d,54)
+          for i in range(n):
+              o=off+i*es
+              if struct.unpack_from('<I',d,o)[0]==0x6474e551: struct.pack_into('<Q',d,o+40,8<<20)
+          open(p,'wb').write(d)
+          P
+      - name: speed
+        run: |
+          ls $PWD/lapack-3.12.1/SRC/dg*.f $PWD/lapack-3.12.1/SRC/dl*.f $PWD/lapack-3.12.1/SRC/zg*.f | head -160 > list
+          nproc; for r in 1 2 3; do for k in musl both glibc; do mkdir -p o_$k; cd o_$k
+          s=$(date +%s.%N); xargs -P $(nproc) -n 1 ../$k/bin/flang -O2 -c < ../list 2>/dev/null; e=$(date +%s.%N)
+          cd ..; echo "SPEED $k $(echo "$e - $s" | bc)"; done; done
+          for k in musl both glibc; do echo "OBJ $k $(cat o_$k/*.o | sha256sum | cut -c1-10) $(ls o_$k | wc -l)"; done
+      - name: depth
+        run: |
+          for n in 100 200 300 600; do python3 - $n > e.f90 <<'P'
+          import sys
+          n=int(sys.argv[1])
+          for k in range(6):
+              print(f'subroutine f{k}(i, x)\n integer :: i\n real :: x\n if (i == 0) then\n x = 0')
+              for j in range(1,n): print(f' else if (i == {j}) then\n x = {j}')
+              print(' end if\nend subroutine')
+          P
+          for k in musl mimalloc both glibc; do $k/bin/flang -O0 -c e.f90 -o e.o > l 2>&1; echo "DEPTH $n $k rc=$?"; done; done || true
