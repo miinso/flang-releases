@@ -9,6 +9,8 @@ RUN apk add --no-cache \
     python3 \
     git \
     mold \
+    mimalloc2-dev \
+    mimalloc2-insecure \
     # llvm \
     # llvm-dev \
     # llvm-static \

@@ -248,12 +248,11 @@
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_C_FLAGS": "-Xclang -fno-pch-timestamp -w",
         "CMAKE_CXX_FLAGS": "-Xclang -fno-pch-timestamp -w",
-        "CMAKE_EXE_LINKER_FLAGS": "-static /usr/local/lib/libconstants.a",
+        "CMAKE_EXE_LINKER_FLAGS": "-static /usr/local/lib/libconstants.a /usr/lib/libmimalloc-insecure.a",
         "CMAKE_BUILD_WITH_INSTALL_RPATH": "ON",
 
         "LLVM_ENABLE_RUNTIMES": "compiler-rt;flang-rt;openmp;libcxx;libcxxabi;libunwind",
 
-        "LLVM_ENABLE_RPMALLOC": "ON",
         "LLVM_BUILD_STATIC": "ON",
         "LLVM_BUILD_LLVM_DYLIB": "OFF",
         "LLVM_LINK_LLVM_DYLIB": "OFF",
