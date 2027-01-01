@@ -246,9 +246,9 @@
         "LLVM_PARALLEL_TABLEGEN_JOBS": "4",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_C_FLAGS": "-Xclang -fno-pch-timestamp -w",
-        "CMAKE_CXX_FLAGS": "-Xclang -fno-pch-timestamp -w",
-        "CMAKE_EXE_LINKER_FLAGS": "-static /usr/local/lib/libconstants.a",
+        "CMAKE_C_FLAGS": "-Xclang -fno-pch-timestamp -w -U_FORTIFY_SOURCE -fno-stack-protector",
+        "CMAKE_CXX_FLAGS": "-Xclang -fno-pch-timestamp -w -U_FORTIFY_SOURCE -fno-stack-protector",
+        "CMAKE_EXE_LINKER_FLAGS": "-static /usr/local/lib/libconstants.a /usr/lib/libmimalloc-insecure.a -Wl,-z,stack-size=8388608",
         "CMAKE_BUILD_WITH_INSTALL_RPATH": "ON",
 
         "LLVM_ENABLE_RUNTIMES": "compiler-rt;flang-rt;openmp;libcxx;libcxxabi;libunwind",

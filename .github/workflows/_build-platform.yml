@@ -527,6 +527,17 @@ jobs:
           end="$(date +%s)"
           echo "test_native=$((end-start))" >> "$TIMINGS_FILE"
 
+      - name: Compile in a container without a C library
+        if: ${{ inputs.use_docker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # containers of remote builds can be this bare. the image has no file at all
+          tar -cT /dev/null | docker import - empty
+          docker run --rm -v "$PWD/install:/flang:ro" -v "$PWD/src:/src:ro" -v "$RUNNER_TEMP:/out" \
+            empty /flang/bin/flang -c /src/hello.f08 -o /out/hello.o
+          test -s "$RUNNER_TEMP/hello.o"
+
       - name: Setup Emscripten (Unix)
         if: runner.os != 'Windows'
         shell: bash
@@ -647,8 +658,9 @@ jobs:
           mv install "$package_root"
           cp llvm-project/llvm/LICENSE.TXT "$package_root/LICENSE.TXT"
           if [ "${{ inputs.use_docker }}" = "true" ]; then
-            # musl-static builds embed musl libc; MIT requires its notice to ship with binaries
+            # the compiler embeds musl and mimalloc; MIT requires their notices to ship with binaries
             cp third_party/musl-COPYRIGHT.txt "$package_root/THIRD-PARTY-NOTICES-musl.txt"
+            cp third_party/mimalloc-LICENSE.txt "$package_root/THIRD-PARTY-NOTICES-mimalloc.txt"
           fi
           package_file="${package_root}-${TARGET_TRIPLE}.${{ inputs.artifact_format }}"
           tar -czf "$package_file" "$package_root"

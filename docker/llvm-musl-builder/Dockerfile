@@ -1,5 +1,11 @@
-FROM alpine:latest
+# a fixed version: the compiler gets its musl, mimalloc and clang from here
+FROM alpine:3.25
 
+# the preset links mimalloc into the compiler, in place of the allocator of musl, which goes
+# to the kernel for memory all the time. it takes libmimalloc-insecure.a, the one with the
+# defaults of upstream: alpine's libmimalloc.a has extra checks. the preset also asks for
+# - 8 MB thread stacks, as with glibc. musl has 128 KB, too few for the passes of flang
+# - no _FORTIFY_SOURCE, no stack protector. alpine's clang turns them on by itself
 RUN apk add --no-cache \
     build-base \
     clang \
@@ -9,6 +15,7 @@ RUN apk add --no-cache \
     python3 \
     git \
     mold \
+    mimalloc2-dev \
     # llvm \
     # llvm-dev \
     # llvm-static \
