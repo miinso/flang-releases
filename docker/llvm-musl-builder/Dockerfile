@@ -1,4 +1,5 @@
-# a fixed version: the compiler gets its musl, mimalloc and clang from here
+# the compiler gets its musl, mimalloc and clang from here. a fixed release takes only the
+# updates of its own line
 FROM alpine:3.25
 
 # the preset links mimalloc into the compiler, in place of the allocator of musl, which goes
