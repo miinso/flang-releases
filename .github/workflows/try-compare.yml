@@ -21,11 +21,11 @@ jobs:
       - name: get
         run: |
           set -euo pipefail
-          for x in musl:52931376918 mimalloc:53065709471 glibc:53020750466; do
+          for x in musl:52931376918 mimalloc:53065709471 glibc:53020750466 plain:53076241358; do
             k=${x%%:*}; mkdir -p dl/$k $k
             gh run download ${x##*:} -R "$GITHUB_REPOSITORY" -n flang+llvm-21.1.8-${{ matrix.arch }}-unknown-linux-gnu -D dl/$k &
           done; wait
-          for k in musl mimalloc glibc; do tar -xzf dl/$k/*.tar.gz -C $k --strip-components=1; done
+          for k in musl mimalloc glibc plain; do tar -xzf dl/$k/*.tar.gz -C $k --strip-components=1; done
           cp -r mimalloc both
           curl -fsSL https://github.com/Reference-LAPACK/lapack/archive/refs/tags/v3.12.1.tar.gz | tar xz
           python3 - <<'P'
@@ -40,10 +40,10 @@ jobs:
       - name: speed
         run: |
           ls $PWD/lapack-3.12.1/SRC/dg*.f $PWD/lapack-3.12.1/SRC/dl*.f $PWD/lapack-3.12.1/SRC/zg*.f | head -160 > list
-          nproc; for r in 1 2 3; do for k in musl both glibc; do mkdir -p o_$k; cd o_$k
+          nproc; for r in 1 2 3 4 5; do for k in musl both plain glibc; do mkdir -p o_$k; cd o_$k
           s=$(date +%s.%N); xargs -P $(nproc) -n 1 ../$k/bin/flang -O2 -c < ../list 2>/dev/null; e=$(date +%s.%N)
           cd ..; echo "SPEED $k $(echo "$e - $s" | bc)"; done; done
-          for k in musl both glibc; do echo "OBJ $k $(cat o_$k/*.o | sha256sum | cut -c1-10) $(ls o_$k | wc -l)"; done
+          for k in musl both plain glibc; do echo "OBJ $k $(cat o_$k/*.o | sha256sum | cut -c1-10) $(ls o_$k | wc -l)"; done
       - name: depth
         run: |
           for n in 100 200 300 600; do python3 - $n > e.f90 <<'P'
@@ -54,4 +54,15 @@ jobs:
               for j in range(1,n): print(f' else if (i == {j}) then\n x = {j}')
               print(' end if\nend subroutine')
           P
-          for k in musl mimalloc both glibc; do $k/bin/flang -O0 -c e.f90 -o e.o > l 2>&1; echo "DEPTH $n $k rc=$?"; done; done || true
+          for k in musl both plain glibc; do $k/bin/flang -O0 -c e.f90 -o e.o > l 2>&1; echo "DEPTH $n $k rc=$?"; done; done || true
+      - name: one at a time
+        run: |
+          cat > e.f90 < /dev/null; python3 - > e.f90 <<'P'
+          for k in range(6):
+              print(f'subroutine f{k}(i, x)\n integer :: i\n real :: x\n if (i == 0) then\n x = 0')
+              for j in range(1,600): print(f' else if (i == {j}) then\n x = {j}')
+              print(' end if\nend subroutine')
+          P
+          for r in 1 2 3 4 5; do for k in both plain glibc; do for f in lapack-3.12.1/SRC/dgesvd.f e.f90; do
+          s=$(date +%s.%N); $k/bin/flang -O2 -c $f -o x.o; e=$(date +%s.%N); echo "ALONE $(basename $f) $k $(echo "$e - $s" | bc)"; done; done; done
+          for k in both plain glibc; do /usr/bin/time -f "MEM $k %M KB" $k/bin/flang -O2 -c lapack-3.12.1/SRC/dgesvd.f -o x.o; done
