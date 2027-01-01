@@ -275,7 +275,7 @@ jobs:
             echo "SCCACHE_BUCKET=$BUCKET"
             echo "SCCACHE_ENDPOINT=$ENDPOINT"
             echo "SCCACHE_REGION=auto"
-            echo "SCCACHE_S3_KEY_PREFIX=llvm-${LLVM_MAJOR}"
+            echo "SCCACHE_S3_KEY_PREFIX=try-plain-${LLVM_MAJOR}"
             echo "SCCACHE_S3_USE_SSL=true"
             echo "AWS_ACCESS_KEY_ID=$KEY_ID"
             echo "AWS_SECRET_ACCESS_KEY=$SECRET_KEY"
